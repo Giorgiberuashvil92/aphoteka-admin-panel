@@ -112,7 +112,7 @@ function discountedUnitPrice(
   const basePrice = Number.isFinite(listPrice) ? listPrice : fallbackUnitPrice;
   const percent = Number(product.balanceDiscountPercent);
   const amount = Number(product.balanceDiscountAmount);
-  let bestUnitPrice = fallbackUnitPrice;
+  let bestUnitPrice = product.salesDiscountPercent == null ? fallbackUnitPrice : basePrice;
 
   if (Number.isFinite(percent) && percent > 0 && basePrice > 0) {
     bestUnitPrice = Math.max(
@@ -153,6 +153,14 @@ function discountedUnitPrice(
     bestUnitPrice = Math.min(
       bestUnitPrice,
       Math.max(0, Math.round((basePrice - ruleAmount) * 100) / 100),
+    );
+  }
+
+  const salesPercent = Number(product.salesDiscountPercent);
+  if (salesPercent > 0 && basePrice > 0) {
+    bestUnitPrice = Math.min(
+      bestUnitPrice,
+      Math.round(basePrice * (1 - salesPercent / 100) * 100) / 100,
     );
   }
 
@@ -214,7 +222,7 @@ export class OrdersService {
     const products = await this.productModel
       .find({ _id: { $in: productObjectIds } })
       .select(
-        'price balanceDiscountPercent balanceDiscountAmount balanceDiscountRulePercent balanceDiscountRuleAmount balanceDiscountCondition balanceDiscountComments balanceDiscountMinOrderAmount balanceDiscountSchedule',
+        'price salesDiscountPercent balanceDiscountPercent balanceDiscountAmount balanceDiscountRulePercent balanceDiscountRuleAmount balanceDiscountCondition balanceDiscountComments balanceDiscountMinOrderAmount balanceDiscountSchedule',
       )
       .exec();
     const productsById = new Map(

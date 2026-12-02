@@ -140,6 +140,7 @@ export interface Product {
   /** Balance Items პროდუქტის parent `Group` uid — კატეგორიის/ქვეკატეგორიის დასამთხვევად */
   balanceCategoryUid?: string;
   /** Balance Exchange/Discounts */
+  salesDiscountPercent?: number;
   balanceDiscountPercent?: number;
   balanceDiscountAmount?: number;
   balanceDiscountName?: string;

@@ -32,6 +32,8 @@ export interface CreateCategoryPayload {
 export const categoriesApi = {
   getAll: async (params?: {
     active?: boolean;
+    limit?: number;
+    offset?: number;
     parentId?: string;
     root?: boolean;
   }): Promise<AdminCategory[]> => {

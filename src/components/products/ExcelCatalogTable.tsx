@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
+import { SalesDiscountModal } from "./SalesDiscountModal";
 import { PharmacistCatalogEditModal } from "./PharmacistCatalogEditModal";
 import { productsApi } from "@/lib/api/products";
 import { filterFieldsApi, type FilterField } from "@/lib/api/filter-fields";
@@ -134,7 +135,7 @@ const PHARMACIST_STOCK_COLUMNS = [
 ] as const;
 
 const DISCOUNT_COLUMNS = [
-  "InternalArticle", "Barcode", "Name", "Unit", "Discount Name", "IsActive", "StartDate", "EndDate", "DiscountType",
+  "InternalArticle", "Barcode", "Name", "Retail Price (GEL)", "ონლაინ ფასდაკლება (%)", "Unit", "Discount Name", "IsActive", "StartDate", "EndDate", "DiscountType",
   "Percentage", "DiscountCondition", "Amount", "Currency", "Items", "Schedule", "Comments", "SpecialPrice",
   "LoyaltyCardType", "PointsAccrualMethod", "PointsValue", "RoundUp", "Rating",
 ] as const;
@@ -238,6 +239,11 @@ function accountantRow(product: Product): Record<string, Cell> {
   };
 }
 
+function salesProductId(product?: CatalogProduct): string | undefined {
+  const id = product?.id || (product as (CatalogProduct & { _id?: string }) | undefined)?._id;
+  return id && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
+}
+
 export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; title: string }) {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -247,7 +253,9 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
   const [editing, setEditing] = useState<CatalogProduct | null>(null);
   const [filterFields, setFilterFields] = useState<FilterField[]>([]);
   const [filterError, setFilterError] = useState<string | null>(null);
-  const canEdit = mode === "pharmacist-source" || mode === "pharmacist-stock";
+  const salesMode = mode === "discounts";
+  const [salesNotice, setSalesNotice] = useState("");
+  const canEdit = salesMode || mode === "common" || mode === "pharmacist-source" || mode === "pharmacist-stock";
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -276,6 +284,10 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
 
   useEffect(() => { void load(); }, [load]);
 
+  const productsByUid = useMemo(() => new Map(products.map((product) => [
+    product.balanceNomenclatureItemUid, product,
+  ])), [products]);
+
   const columns = mode === "common" ? COMMON_COLUMNS : mode === "pharmacist-source" ? PHARMACIST_COLUMNS : mode === "pharmacist-stock" ? PHARMACIST_STOCK_COLUMNS : mode === "discounts" ? DISCOUNT_COLUMNS : ACCOUNTANT_COLUMNS;
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -285,6 +297,9 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
         : [product])
       .map((product): Record<string, Cell> => {
         const row = mode === "common" || mode === "pharmacist-stock" || mode === "discounts" ? genericRow(product) : mode === "pharmacist-source" ? pharmacistRow(product) : accountantRow(product);
+        if (mode === "discounts") {
+          row["ონლაინ ფასდაკლება (%)"] = salesProductId(product) ? product.salesDiscountPercent ?? 0 : undefined;
+        }
         if (mode === "pharmacist-source") row.Filters = filterFields.flatMap((field) => {
           const value = product.filterValues?.[field.key];
           if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) return [];
@@ -295,28 +310,57 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
       .filter((row) => !query || columns.some((column) => text(row[column]).toLowerCase().includes(query)));
   }, [columns, mode, products, search, filterFields]);
 
+  const editingSalesId = salesMode ? salesProductId(editing ?? undefined) : undefined;
+
   return (
     <div className="space-y-6">
-      {editing && <PharmacistCatalogEditModal product={editing} columns={columns} filterFields={filterFields} filterError={filterError} displayValues={withBalanceValues(editing, mode === "pharmacist-source" ? pharmacistRow(editing) : genericRow(editing))} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
+      {editing && editingSalesId && <SalesDiscountModal
+        product={editing}
+        productId={editingSalesId}
+        onClose={() => setEditing(null)}
+        onSaved={(percent) => {
+          setProducts((current) => current.map((product) =>
+            salesProductId(product) === editingSalesId ? { ...product, salesDiscountPercent: percent } : product,
+          ));
+          setEditing(null);
+          setSalesNotice(`${editing.name} · ფასდაკლება შენახულია (${percent}%)`);
+        }}
+      />}
+      {editing && !salesMode && <PharmacistCatalogEditModal product={editing} columns={columns} filterFields={filterFields} filterError={filterError} displayValues={withBalanceValues(editing, mode === "pharmacist-source" ? pharmacistRow(editing) : genericRow(editing))} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
       <PageBreadCrumb pageTitle={title} />
       <div className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h1>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Excel-ის შესაბამისი ველები · {rows.length} ჩანაწერი</p>
+          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{salesMode ? "ონლაინ ფასდაკლებების მართვა" : "Excel-ის შესაბამისი ველები"} · {rows.length} ჩანაწერი</p>
         </div>
         <div className="flex gap-2">
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ძიება..." className="w-56 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white" />
           <button type="button" onClick={() => void load()} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">განახლება</button>
         </div>
       </div>
+      {salesMode && <p className="text-sm text-gray-600 dark:text-gray-300">
+        ონლაინ ფასდაკლება და Balance-ის წესები ერთად განსაზღვრავს შეკვეთის საბოლოო ფასს. რედაქტირება ხელმისაწვდომია ონლაინ კატალოგში დაკავშირებულ პროდუქტებზე.
+      </p>}
+      {salesNotice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800 dark:bg-green-950 dark:text-green-200">{salesNotice}</p>}
       {warning ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{warning}</div> : null}
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div> : null}
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-900"><tr>{columns.map((column) => <th key={column} className="whitespace-nowrap px-3 py-3 text-xs font-medium text-gray-600 dark:text-gray-300">{column}</th>)}{canEdit && <th className="px-3 py-3 text-xs font-medium">მოქმედება</th>}</tr></thead>
+            <thead className="bg-gray-50 dark:bg-gray-900"><tr>{columns.map((column) => <th key={column} className="whitespace-nowrap px-3 py-3 text-xs font-medium text-gray-600 dark:text-gray-300">{column}</th>)}{canEdit && <th className={salesMode ? "sticky right-0 bg-gray-50 px-3 py-3 text-xs font-medium dark:bg-gray-900" : "px-3 py-3 text-xs font-medium"}>მოქმედება</th>}</tr></thead>
             <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-              {loading ? <tr><td colSpan={columns.length + (canEdit ? 1 : 0)} className="px-6 py-8 text-center text-sm text-gray-500">იტვირთება...</td></tr> : rows.length === 0 ? <tr><td colSpan={columns.length + (canEdit ? 1 : 0)} className="px-6 py-8 text-center text-sm text-gray-500">ჩანაწერები არ მოიძებნა</td></tr> : rows.map((row, index) => <tr key={`${text(row.InternalArticle)}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">{columns.map((column) => <td key={column} className="max-w-[220px] truncate px-3 py-3 text-gray-700 dark:text-gray-300" title={text(row[column])}>{text(row[column])}</td>)}{canEdit && <td className="px-3 py-3"><button type="button" className="rounded-lg border border-brand-500 px-3 py-2 text-brand-500" onClick={() => setEditing(products.find((product) => product.balanceNomenclatureItemUid === row.__productUid) ?? null)}>რედაქტირება</button></td>}</tr>)}
+              {loading ? <tr><td colSpan={columns.length + (canEdit ? 1 : 0)} className="px-6 py-8 text-center text-sm text-gray-500">იტვირთება...</td></tr> : rows.length === 0 ? <tr><td colSpan={columns.length + (canEdit ? 1 : 0)} className="px-6 py-8 text-center text-sm text-gray-500">ჩანაწერები არ მოიძებნა</td></tr> : rows.map((row, index) => {
+                const product = salesMode
+                  ? typeof row.__productUid === "string" ? productsByUid.get(row.__productUid) : undefined
+                  : canEdit ? products.find((item) => item.balanceNomenclatureItemUid === row.__productUid) : undefined;
+                const editable = !!product && (!salesMode || !!salesProductId(product));
+                return <tr key={`${text(row.InternalArticle)}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">{columns.map((column) => <td key={column} className="max-w-[220px] truncate px-3 py-3 text-gray-700 dark:text-gray-300" title={text(row[column])}>{text(row[column])}</td>)}{canEdit && <td className={salesMode ? "sticky right-0 bg-white px-3 py-3 dark:bg-gray-800" : "px-3 py-3"}>
+                  {editable ? <button type="button" className="whitespace-nowrap rounded-lg border border-brand-500 px-3 py-2 text-brand-500" onClick={() => {
+                    setSalesNotice("");
+                    setEditing(product);
+                  }}>{salesMode ? "ფასდაკლების შეცვლა" : "რედაქტირება"}</button> : "—"}
+                </td>}</tr>;
+              })}
             </tbody>
           </table>
         </div>

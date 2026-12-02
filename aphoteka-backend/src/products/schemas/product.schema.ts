@@ -221,6 +221,9 @@ export class Product {
   @Prop({ type: Number })
   balanceDiscountPercent?: number;
 
+  @Prop({ min: 0, max: 100 })
+  salesDiscountPercent?: number;
+
   /** Balance — ფიქსირებული ფასდაკლების თანხა (ერთეულზე, ვალუტა რაც Balance-შია) */
   @Prop({ type: Number })
   balanceDiscountAmount?: number;

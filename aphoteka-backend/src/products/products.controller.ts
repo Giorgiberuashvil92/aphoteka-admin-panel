@@ -9,12 +9,19 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { QueryProductDto } from './dto/query-product.dto';
 import { BulkCreateProductDto } from './dto/bulk-create-product.dto';
+
+import { UpdateSalesDiscountDto } from './dto/update-sales-discount.dto';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { UserRole } from '../users/schemas/user.schema';
 
 @Controller('products')
 export class ProductsController {
@@ -45,6 +52,13 @@ export class ProductsController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.productsService.findOne(id);
+  }
+
+  @Patch(':id/sales-discount')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  updateSalesDiscount(@Param('id') id: string, @Body() dto: UpdateSalesDiscountDto) {
+    return this.productsService.updateSalesDiscount(id, dto.percent);
   }
 
   @Patch(':id')

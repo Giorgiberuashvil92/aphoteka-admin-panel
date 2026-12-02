@@ -75,6 +75,27 @@ export class ProductsService {
         `[Products] Balance Discounts enrich გამოტოვებულია: ${msg}`,
       );
     }
+    for (const row of rows) {
+      const percent = Number(row.salesDiscountPercent);
+      const price = Number(row.price);
+      const balancePercent = Number(row.balanceDiscountPercent) || 0;
+      const balanceAmount = Number(row.balanceDiscountAmount) || 0;
+      if (percent > balancePercent && price > 0 && price * percent / 100 > balanceAmount) {
+        row.balanceDiscountPercent = percent;
+      }
+    }
+  }
+
+  async updateSalesDiscount(id: string, percent: number) {
+    if (!/^[a-f0-9]{24}$/i.test(id)) {
+      throw new NotFoundException(`Product with ID ${id} not found`);
+    }
+    const product = await this.productModel
+      .findByIdAndUpdate(id, { $set: { salesDiscountPercent: percent } }, { new: true })
+      .select('salesDiscountPercent')
+      .exec();
+    if (!product) throw new NotFoundException(`Product with ID ${id} not found`);
+    return { salesDiscountPercent: product.salesDiscountPercent };
   }
 
   async findAll(query: QueryProductDto) {

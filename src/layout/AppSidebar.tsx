@@ -68,7 +68,7 @@ const navItems: NavItem[] = [
       { name: "ფარმაცევტის კატალოგი #1", path: "/products/pharmacist-catalog-source", pro: false },
       { name: "ფარმაცევტის კატალოგი #2", path: "/products/pharmacist-catalog-stock", pro: false },
       { name: "ბუღალტერის კატალოგი", path: "/products/accountant-catalog", pro: false },
-      { name: "ფასდაკლებების კატალოგი", path: "/products/excel-discounts-catalog", pro: false },
+      { name: "გაყიდვების მართვა", path: "/products/excel-discounts-catalog", pro: false },
     ],
   },
   {

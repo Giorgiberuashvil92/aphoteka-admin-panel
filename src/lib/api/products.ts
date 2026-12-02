@@ -64,6 +64,10 @@ export const productsApi = {
     return api.patch<ProductResponse>(`/products/${id}`, product);
   },
 
+  updateSalesDiscount: async (id: string, percent: number) => {
+    return api.patch<{ salesDiscountPercent: number }>(`/products/${id}/sales-discount`, { percent });
+  },
+
   // Delete product
   delete: async (id: string): Promise<void> => {
     return api.delete<void>(`/products/${id}`);

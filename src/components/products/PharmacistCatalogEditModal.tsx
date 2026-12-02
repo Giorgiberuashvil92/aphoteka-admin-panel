@@ -14,11 +14,15 @@ const FIELDS: Record<string, { key: string; type?: "boolean" | "number"; extra?:
   Strength: { key: "strength", sources: ["Strength"] },
   "Rx Required": { key: "prescriptionRequired", type: "boolean", sources: ["PrescriptionRequired"] },
   "Manufacturer Brand": { key: "productNameBrand", sources: ["Brand", "ProductNameBrand"] },
+  Brand: { key: "productNameBrand", sources: ["Brand", "ProductNameBrand"] },
+  Manufacturer: { key: "manufacturer", sources: ["Manufacturer"] },
   "Manufacturer country": { key: "countryOfOrigin", sources: ["CountryOfOrigin"] },
   "Product Description PDF": { key: "productDescriptionPdf", extra: true, sources: ["ProductDescriptionPDF"] },
   "Reorder Level": { key: "reorderLevel", type: "number", sources: ["ReorderLevel"] },
   Availability: { key: "availability", extra: true },
   Rating: { key: "rating", extra: true, type: "number" },
+  "Commission %": { key: "commissionPercent", extra: true, type: "number", sources: ["CommissionPercent"] },
+  "მყიდველი": { key: "buyer", sources: ["Buyer"] },
 };
 
 export function PharmacistCatalogEditModal({ product, columns, displayValues, filterFields, filterError, onClose, onSaved }: {
