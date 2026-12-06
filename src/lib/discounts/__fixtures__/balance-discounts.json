@@ -1,0 +1,128 @@
+[
+  {
+    "Name": "50% (გაყიდვის თანხაზე), მითითებულია ნომენკლატურა, მითითებულია მყიდველები",
+    "Code": "000000005",
+    "IsActive": "True",
+    "StartDate": "29.08.2026",
+    "EndDate": "30.11.2026",
+    "DiscountType": "პროცენტი",
+    "Percentage": "50",
+    "DiscountCondition": "გაყიდვის თანხაზე",
+    "Amount": "100",
+    "Currency": "GEL",
+    "Items": [
+      {
+        "Item": "0c4d0b17-1954-11f1-b18c-005056b136db"
+      }
+    ],
+    "Schedule": [
+      {
+        "IsChosen": "No",
+        "WeekDay": "ორშაბათი",
+        "StartPeriod": "000:00:01",
+        "EndPeriod": "23:59:59"
+      }
+    ],
+    "Comments": "01009015530"
+  },
+  {
+    "Name": "70% (გაყიდვის თანხაზე), მითითებულია ნომენკლატურა, მითითებულია მყიდველები, განრიგის მიხედვით",
+    "Code": "000000007",
+    "IsActive": "True",
+    "StartDate": "29.08.2026",
+    "EndDate": "30.11.2026",
+    "DiscountType": "პროცენტი",
+    "Percentage": "70",
+    "DiscountCondition": "გაყიდვის თანხაზე",
+    "Amount": "1 000",
+    "Currency": "GEL",
+    "Items": [
+      {
+        "Item": "0d9cfae5-9b25-11f1-b19b-005056b136db"
+      },
+      {
+        "Item": "a8bc2562-9b03-11f1-b19b-005056b136db"
+      }
+    ],
+    "Schedule": [
+      {
+        "IsChosen": "Yes",
+        "WeekDay": "სამშაბათი",
+        "StartPeriod": "000:00:01",
+        "EndPeriod": "23:59:59"
+      }
+    ],
+    "Comments": "01001099356"
+  },
+  {
+    "Name": "10% (უპირობოდ), მითითებულია ნომენკლატურა",
+    "Code": "000000008",
+    "IsActive": "True",
+    "StartDate": "29.08.2026",
+    "EndDate": "30.11.2026",
+    "DiscountType": "პროცენტი",
+    "Percentage": "10",
+    "DiscountCondition": "უპირობოდ",
+    "Items": [
+      {
+        "Item": "f9569e45-31ef-11f1-b18f-005056b136db"
+      },
+      {
+        "Item": "0c4d0b1b-1954-11f1-b18c-005056b136db"
+      },
+      {
+        "Item": "0c4d0b17-1954-11f1-b18c-005056b136db"
+      },
+      {
+        "Item": "0c4d0b19-1954-11f1-b18c-005056b136db"
+      },
+      {
+        "Item": "0c4d0b1a-1954-11f1-b18c-005056b136db"
+      },
+      {
+        "Item": "0c4d0b1c-1954-11f1-b18c-005056b136db"
+      },
+      {
+        "Item": "0c4d0b18-1954-11f1-b18c-005056b136db"
+      },
+      {
+        "Item": "0c4d0b1d-1954-11f1-b18c-005056b136db"
+      }
+    ],
+    "Schedule": [],
+    "Comments": ""
+  },
+  {
+    "Name": "ფასის ტიპი \"ფასდაკლება 5%\" (უპირობოდ), მითითებულია ნომენკლატურა",
+    "Code": "000000009",
+    "IsActive": "True",
+    "StartDate": "28.08.2026",
+    "EndDate": "30.11.2026",
+    "DiscountType": "სპეციალური ფასი",
+    "SpecialPrice": "95d16de2-4016-11f1-b190-005056b136db",
+    "DiscountCondition": "უპირობოდ",
+    "Items": [
+      {
+        "Item": "0c4d0b1a-1954-11f1-b18c-005056b136db"
+      }
+    ],
+    "Schedule": [],
+    "Comments": ""
+  },
+  {
+    "Name": "ქულების დარიცხვა (უპირობოდ), მითითებულია ფასის ტიპები",
+    "Code": "000000010",
+    "IsActive": "True",
+    "StartDate": "27.08.2026",
+    "EndDate": "30.11.2026",
+    "DiscountType": "ქულების დარიცხვა",
+    "LoyaltyCardType": "f4c2a2f6-a512-11f1-b19c-005056b136db",
+    "PointsAccrualMethod": "პროცენტი",
+    "PointsValue": "11",
+    "RoundUp": "No",
+    "DiscountCondition": "უპირობოდ",
+    "Items": [],
+    "Schedule": [],
+    "Comments": ""
+  }
+]

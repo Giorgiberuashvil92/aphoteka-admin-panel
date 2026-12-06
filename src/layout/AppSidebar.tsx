@@ -99,6 +99,7 @@ const navItems: NavItem[] = [
     name: "ფასდაკლებები",
     subItems: [
       { name: "ყველა ფასდაკლება", path: "/promotions", pro: false },
+      { name: "ფასდაკლებების მონიტორი", path: "/discounts/monitor", pro: false },
     ],
   },
   {
