@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageBreadCrumb from '@/components/common/PageBreadCrumb';
 import { getAuthToken } from '@/lib/authToken';
 import type {
@@ -9,6 +9,7 @@ import type {
 } from '@/lib/discounts/types';
 import {
   WEEKDAY_SHORT,
+  buyerSummary,
   campaignAtFromRules,
   checkTitle,
   conditionLabel,
@@ -16,11 +17,13 @@ import {
   formatDdMm,
   formatGel,
   formatSyncedAt,
+  scheduleSummary,
   shortCode,
   shortRuleTitle,
   statusLabel,
   typeBadgeClass,
   typeColor,
+  typeLabel,
 } from './discountMonitorFormat';
 
 type ProductFilter = 'all' | 'overlap' | 'one' | 'none';
@@ -35,6 +38,15 @@ export default function DiscountMonitorView() {
   const [timeMode, setTimeMode] = useState<TimeMode>('today');
   const [productFilter, setProductFilter] = useState<ProductFilter>('all');
   const [search, setSearch] = useState('');
+  const detailRef = useRef<HTMLDivElement>(null);
+
+  const selectRule = useCallback((code: string) => {
+    setSelectedCode(code);
+    // მობილურზე დეტალების პანელთან გადასვლა
+    window.requestAnimationFrame(() => {
+      detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }, []);
 
   const load = useCallback(
     async (opts?: { refresh?: boolean; mode?: TimeMode; rulesHint?: MonitorRule[] }) => {
@@ -219,24 +231,29 @@ export default function DiscountMonitorView() {
         rules={rules}
         todayIso={data.at}
         todayLabel={viewDateLabel}
+        selectedCode={selectedCode}
+        onSelect={selectRule}
       />
 
-      {/* Rules + detail */}
-      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+      {/* წესების ცხრილი + მარჯვენა დეტალების პანელი */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(18rem,1fr)]">
         <section className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
           <div className="border-b border-gray-100 px-4 py-3">
             <h2 className="text-sm font-semibold text-gray-900">წესები Balance-იდან</h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              სტრიქონზე დაჭერით დეტალები მარჯვენა პანელში გამოჩნდება
+            </p>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
-              <thead className="bg-gray-50 text-xs text-gray-500">
+              <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">კოდი</th>
-                  <th className="px-3 py-2 font-medium">წესი</th>
-                  <th className="px-3 py-2 font-medium">ფასდაკლება</th>
-                  <th className="px-3 py-2 font-medium">პირობა</th>
-                  <th className="px-3 py-2 font-medium">პროდუქტები</th>
-                  <th className="px-3 py-2 font-medium">მყიდველები</th>
+                  <th className="px-3 py-2.5 font-medium">კოდი</th>
+                  <th className="px-3 py-2.5 font-medium">წესი</th>
+                  <th className="px-3 py-2.5 font-medium">ფასდაკლება</th>
+                  <th className="px-3 py-2.5 font-medium">პირობა</th>
+                  <th className="px-3 py-2.5 font-medium">პროდუქტები</th>
+                  <th className="px-3 py-2.5 font-medium">მყიდველები</th>
                 </tr>
               </thead>
               <tbody>
@@ -245,35 +262,40 @@ export default function DiscountMonitorView() {
                   return (
                     <tr
                       key={rule.code}
-                      onClick={() => setSelectedCode(rule.code)}
-                      className={`cursor-pointer border-t border-gray-100 ${
-                        active ? 'bg-violet-50' : 'hover:bg-gray-50'
+                      onClick={() => selectRule(rule.code)}
+                      className={`cursor-pointer border-t border-gray-100 transition-colors ${
+                        active
+                          ? 'bg-violet-50 ring-1 ring-inset ring-violet-200'
+                          : 'hover:bg-gray-50'
                       }`}
                     >
-                      <td className="px-3 py-2 font-mono text-xs text-gray-600">
+                      <td className="px-3 py-3 align-top font-mono text-xs text-gray-500">
                         {rule.code}
                       </td>
-                      <td className="max-w-[220px] px-3 py-2">
-                        <div className="truncate font-medium text-gray-900">
+                      <td className="max-w-[280px] px-3 py-3 align-top">
+                        <div className="font-medium text-gray-900">
                           {shortRuleTitle(rule)}
                         </div>
+                        <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-gray-500">
+                          {rule.name}
+                        </div>
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-3 align-top">
                         <span
                           className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${typeBadgeClass(rule.type)}`}
                         >
                           {discountLabel(rule)}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-xs text-gray-600">
+                      <td className="px-3 py-3 align-top text-xs text-gray-600">
                         {conditionLabel(rule)}
                       </td>
-                      <td className="px-3 py-2 text-xs text-gray-700">
+                      <td className="px-3 py-3 align-top text-xs text-gray-700">
                         {rule.type === 'points' && rule.productCount === 0
                           ? 'ფასის ტიპით'
                           : rule.productCount}
                       </td>
-                      <td className="px-3 py-2 text-xs">
+                      <td className="px-3 py-3 align-top text-xs">
                         <BuyerCell rule={rule} />
                       </td>
                     </tr>
@@ -284,7 +306,9 @@ export default function DiscountMonitorView() {
           </div>
         </section>
 
-        <RuleDetailPanel rule={selected} todayIso={data.at} allRules={rules} />
+        <div ref={detailRef} className="xl:sticky xl:top-4">
+          <RuleDetailPanel rule={selected} todayIso={data.at} allRules={rules} />
+        </div>
       </div>
 
       {/* Product prices */}
@@ -488,8 +512,10 @@ function RuleDetailPanel({
 }) {
   if (!rule) {
     return (
-      <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-        <p className="text-sm text-gray-500">აირჩიე წესი</p>
+      <section className="rounded-xl border border-dashed border-gray-200 bg-white p-6 text-center shadow-sm">
+        <p className="text-sm text-gray-500">
+          აირჩიე წესი ცხრილიდან ან ტაიმლაინიდან
+        </p>
       </section>
     );
   }
@@ -511,34 +537,74 @@ function RuleDetailPanel({
     )
   ).length;
 
+  const meta: Array<{ label: string; value: React.ReactNode }> = [
+    { label: 'ტიპი', value: typeLabel(rule.type) },
+    { label: 'ფასდაკლება', value: discountLabel(rule) },
+    { label: 'პირობა', value: conditionLabel(rule) },
+    {
+      label: 'პერიოდი',
+      value: `${formatDdMm(rule.startDate)} – ${formatDdMm(rule.endDate)}`,
+    },
+    { label: 'განრიგი', value: scheduleSummary(rule) },
+    {
+      label: 'მყიდველები',
+      value: (
+        <span
+          className={
+            rule.buyer.status === 'not_found' || rule.buyer.status === 'invalid'
+              ? 'text-red-600'
+              : undefined
+          }
+        >
+          {buyerSummary(rule)}
+        </span>
+      ),
+    },
+  ];
+
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="font-mono text-xs text-gray-500">{rule.code}</p>
-          <h3 className="text-sm font-semibold text-gray-900">
+    <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-mono text-[11px] text-gray-400">{rule.code}</p>
+          <h3 className="text-base font-semibold text-gray-900">
             {shortRuleTitle(rule)}
           </h3>
+          <p className="mt-1 text-xs leading-snug text-gray-500">{rule.name}</p>
         </div>
-        <span className={`rounded-md px-2 py-0.5 text-xs ${typeBadgeClass(rule.type)}`}>
+        <span
+          className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${typeBadgeClass(rule.type)}`}
+        >
           {discountLabel(rule)}
         </span>
       </div>
-      <p className="mt-2 text-xs font-medium text-red-600">
+
+      <p className="mt-3 text-xs font-medium leading-snug text-red-600">
         {statusLabel(rule, todayIso)}
       </p>
 
-      <h4 className="mt-4 text-xs font-semibold uppercase tracking-wide text-gray-500">
+      <dl className="mt-4 space-y-2 border-t border-gray-100 pt-3">
+        {meta.map((row) => (
+          <div key={row.label} className="grid grid-cols-[6.5rem_1fr] gap-2 text-xs">
+            <dt className="text-gray-400">{row.label}</dt>
+            <dd className="font-medium text-gray-800">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <h4 className="mt-5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
         კატეგორიები ამ წესში
       </h4>
       <ul className="mt-2 space-y-1.5">
         {rule.categories.map((c) => (
           <li
             key={c.id}
-            className="flex items-center justify-between text-sm text-gray-700"
+            className="flex items-center justify-between gap-2 text-sm text-gray-700"
           >
-            <span className="truncate pr-2">{c.name}</span>
-            <span className="tabular-nums text-gray-500">{c.products}</span>
+            <span className="truncate">{c.name}</span>
+            <span className="shrink-0 tabular-nums text-gray-500">
+              {c.products}
+            </span>
           </li>
         ))}
         {rule.categories.length === 0 && (
@@ -546,13 +612,24 @@ function RuleDetailPanel({
         )}
       </ul>
 
-      {rule.productCount >= 50 && overlapCount > 0 && (
-        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          თითქმის მთელ კატალოგს ფარავს. მისი {overlapCount} პროდუქტი სხვა წესსაც
-          იღებს
-          {overlapOthers.length ? ` (${overlapOthers.join(', ')})` : ''}.
+      {(rule.productCount >= 50 && overlapCount > 0) ||
+      rule.warnings.includes('special_price_type_missing') ? (
+        <div className="mt-4 space-y-2">
+          {rule.productCount >= 50 && overlapCount > 0 && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-950">
+              თითქმის მთელ კატალოგს ფარავს. მისი {overlapCount} პროდუქტი სხვა
+              წესსაც იღებს
+              {overlapOthers.length ? ` (${overlapOthers.join(', ')})` : ''}.
+            </div>
+          )}
+          {rule.warnings.includes('special_price_type_missing') && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-snug text-red-800">
+              SpecialPrice ტიპი Prices ფიდში არ არის — სპეც. ფასი ვერ
+              გამოითვლება.
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -561,10 +638,14 @@ function ValidityTimeline({
   rules,
   todayIso,
   todayLabel,
+  selectedCode,
+  onSelect,
 }: {
   rules: MonitorRule[];
   todayIso: string;
   todayLabel: string;
+  selectedCode: string | null;
+  onSelect: (code: string) => void;
 }) {
   const dated = rules.filter((r) => r.startDate && r.endDate);
   if (!dated.length) return null;
@@ -573,7 +654,6 @@ function ValidityTimeline({
   const starts = dated.map((r) => r.startDate!);
   const ends = dated.map((r) => r.endDate!);
 
-  // თვეების დასაწყისიდან — დღევანდელი თვის ბოლომდე (ან ბოლო EndDate-მდე)
   const earliest = starts.reduce((a, b) => (a < b ? a : b));
   const latestEnd = ends.reduce((a, b) => (a > b ? a : b));
   const rangeEnd = latestEnd > today ? latestEnd : today;
@@ -611,8 +691,7 @@ function ValidityTimeline({
         </div>
       </div>
 
-      {/* ლეიბლები მარცხნივ, ქრონოლოგია მხოლოდ მარჯვენა ტრეკზე — ერთი გასწორება */}
-      <div className="grid grid-cols-[minmax(9.5rem,14rem)_1fr] gap-x-3">
+      <div className="grid grid-cols-[minmax(11rem,16rem)_1fr] gap-x-3">
         <div aria-hidden className="h-5" />
         <div className="relative h-5">
           {months.map((m) => (
@@ -640,26 +719,44 @@ function ValidityTimeline({
           const left = pct(rule.startDate!);
           const right = pct(rule.endDate!, true);
           const width = Math.max(0.8, right - left);
+          const active = rule.code === selectedCode;
+          const rangeText = `${formatDdMm(rule.startDate)} – ${formatDdMm(rule.endDate)}`;
           return (
             <div key={rule.code} className="contents">
-              <div className="flex h-8 items-center truncate pr-1 text-xs text-gray-600">
+              <button
+                type="button"
+                onClick={() => onSelect(rule.code)}
+                className={`flex h-9 items-center truncate rounded-md px-1.5 text-left text-xs transition-colors ${
+                  active
+                    ? 'bg-violet-50 text-violet-900'
+                    : 'text-gray-600 hover:bg-gray-50'
+                }`}
+              >
                 <span className="mr-1.5 shrink-0 font-mono text-[10px] text-gray-400">
                   {rule.code}
                 </span>
-                <span className="truncate">{shortRuleTitle(rule)}</span>
-              </div>
-              <div className="relative h-8">
+                <span className="truncate font-medium">{shortRuleTitle(rule)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelect(rule.code)}
+                className="relative h-9 w-full"
+                title={rangeText}
+              >
                 <div className="absolute inset-y-0 left-0 right-0 border-b border-gray-100" />
                 <div
-                  className={`absolute top-1.5 h-5 rounded-md ${typeColor(rule.type)} shadow-sm`}
+                  className={`absolute top-2 flex h-5 items-center overflow-hidden rounded-md px-2 text-[10px] font-medium text-white shadow-sm ${typeColor(rule.type)} ${
+                    active ? 'ring-2 ring-violet-300 ring-offset-1' : ''
+                  }`}
                   style={{ left: `${left}%`, width: `${width}%` }}
-                  title={`${formatDdMm(rule.startDate)} → ${formatDdMm(rule.endDate)}`}
-                />
+                >
+                  <span className="truncate opacity-95">{rangeText}</span>
+                </div>
                 <div
                   className="pointer-events-none absolute bottom-0 top-0 z-10 w-px bg-red-500"
                   style={{ left: `${todayPct}%` }}
                 />
-              </div>
+              </button>
             </div>
           );
         })}
