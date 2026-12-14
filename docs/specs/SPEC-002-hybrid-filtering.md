@@ -350,5 +350,3 @@ Check SearchResultsScreen and ProductFilterSheet in Kutuku-MobileApp and Categor
 For each changed UI, compare the rendered result with the chosen reference using isolated data at relevant screen sizes and in supported themes. Check long Georgian labels, selected filters, empty results and open dialogs or sheets where applicable. Fix unintended differences. Report the reference paths, sizes and themes checked, results and any approved differences. If rendering is unavailable, mark visual verification blocked and explain why.
 For each phase, list affected files, cite the rules, add tests and run applicable type checks, builds and linting. Report failures, blockers and untested paths. Deliver schema and API documentation, source mapping, migration and rollback instructions, benchmarks and the completed test matrix.
 Use isolated development data. Preserve unrelated changes and secrets. Never trigger live accounting, sales, refunds, payment simulations or destructive syncs during testing. Keep order, payment and courier workflows intact.
-
-
