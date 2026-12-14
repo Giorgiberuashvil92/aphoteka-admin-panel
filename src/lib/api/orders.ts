@@ -517,12 +517,12 @@ export function normalizeOrderFromApi(raw: ApiOrder): Order {
 
 export const ordersApi = {
   // Use the Orders page's status mappings without manufacturing a date for undated rows.
-  getDashboardOrders: async (since: number) => {
+  getDashboardOrders: async () => {
     const rows = await api.get<ApiOrder[]>('/orders/admin/all');
     if (!Array.isArray(rows)) throw new Error('Invalid orders response');
     return rows.flatMap((row) => {
       const createdAt = parseDate(row.createdAt);
-      if (!createdAt || createdAt.getTime() < since) return [];
+      if (!createdAt || !Number.isFinite(createdAt.getTime())) return [];
       return [{
         createdAt,
         status: mapBackendOrderStatusToUi(row.status),

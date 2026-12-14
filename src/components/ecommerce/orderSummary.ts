@@ -48,3 +48,40 @@ export function summarizeOrders(rows: SummaryRow[], now: number) {
   }
   return result;
 }
+
+// The optional historical view uses Georgia's business day, independent of browser timezone.
+const businessDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Tbilisi",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export function orderPeriods(rows: SummaryRow[], now: number) {
+  const valid = rows.filter((row) => row.createdAt.getTime() <= now);
+  const recent = valid.filter((row) => row.createdAt.getTime() > now - DAY_MS);
+  const latest = valid.reduce(
+    (max, row) => Math.max(max, row.createdAt.getTime()),
+    -Infinity,
+  );
+  const day = Number.isFinite(latest) ? businessDate.format(latest) : null;
+  const end = day ? Date.parse(day + "T23:59:59.999+04:00") : now;
+  const history = valid.filter(
+    (row) =>
+      row.createdAt.getTime() > end - DAY_MS && row.createdAt.getTime() <= end,
+  );
+  return {
+    current: { rows: recent, summary: summarizeOrders(recent, now) },
+    historical: day
+      ? {
+          label: new Date(latest).toLocaleDateString("en-US", {
+            timeZone: "Asia/Tbilisi",
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+          rows: history,
+          summary: summarizeOrders(history, end),
+        }
+      : null,
+  };
+}

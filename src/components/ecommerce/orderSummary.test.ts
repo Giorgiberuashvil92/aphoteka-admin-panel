@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { OrderStatus, PaymentStatus } from "@/types";
 import { ordersApi } from "@/lib/api/orders";
 import { api } from "@/lib/api/client";
-import { DAY_MS, summarizeOrders } from "./orderSummary";
+import { DAY_MS, summarizeOrders, orderPeriods } from "./orderSummary";
 
 vi.mock("@/lib/api/client", () => ({ api: { get: vi.fn() } }));
 const now = Date.parse("2026-02-20T00:00:00Z");
@@ -63,7 +63,7 @@ it("uses the Orders payment and status mappings and both delivery charges", asyn
     { ...dated, bogProductsRefundAt: dated.createdAt },
     { ...dated, bogPaymentStatus: "rejected" },
   ]);
-  const rows = await ordersApi.getDashboardOrders(now - DAY_MS);
+  const rows = await ordersApi.getDashboardOrders();
   expect(api.get).toHaveBeenCalledWith("/orders/admin/all");
   expect(summarizeOrders(rows, now)).toMatchObject({
     total: 3,
@@ -85,5 +85,20 @@ it("distinguishes an empty list from an invalid response", async () => {
     closed: 0,
   });
   vi.mocked(api.get).mockResolvedValueOnce(null);
-  await expect(ordersApi.getDashboardOrders(now - DAY_MS)).rejects.toThrow();
+  await expect(ordersApi.getDashboardOrders()).rejects.toThrow();
+});
+
+it("keeps the latest Tbilisi day separate from the rolling period", () => {
+  const rows = [
+    "2026-02-10T19:59:59Z",
+    "2026-02-10T20:00:00Z",
+    "2026-02-11T19:59:59Z",
+    "2027-01-01T00:00:00Z",
+  ].map((date) => ({ ...order, createdAt: new Date(date) }));
+  const periods = orderPeriods(rows, now);
+  expect(periods.current.summary.total).toBe(0);
+  expect(periods.historical?.label).toBe("Feb 11, 2026");
+  expect(periods.historical?.rows).toEqual(rows.slice(1, 3));
+  expect(periods.historical?.summary.total).toBe(2);
+  expect(orderPeriods([], now).historical).toBeNull();
 });
