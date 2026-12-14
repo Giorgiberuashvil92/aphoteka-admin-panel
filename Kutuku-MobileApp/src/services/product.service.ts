@@ -113,7 +113,7 @@ function filterDisplayableProducts(rows: any[]): any[] {
   return rows.filter((p) => !isLikelyCategoryPlaceholder(p));
 }
 
-function mapApiProductToMedicine(p: any): Product {
+export function mapApiProductToMedicine(p: any): Product {
   const sideEffects = Array.isArray(p.sideEffects)
     ? p.sideEffects.filter((x: unknown): x is string => typeof x === 'string')
     : [];

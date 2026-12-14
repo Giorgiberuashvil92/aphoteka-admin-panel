@@ -8,12 +8,17 @@ export interface FilterField {
   label: string;
   type: FilterFieldType;
   options: string[];
+  labels?:Record<string,string>;
+  counts?:Record<string,number>;
+  min?:number;
+  max?:number;
+  unit?:string;
   sortOrder: number;
   isActive: boolean;
   description?: string;
 }
 
-export type ProductFilterValues = Record<string, string | string[] | boolean>;
+export type ProductFilterValues = Record<string, string | string[] | boolean | {min?:number;max?:number}>;
 
 export class FilterFieldsService {
   async getActive(): Promise<FilterField[]> {

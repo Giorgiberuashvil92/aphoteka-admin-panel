@@ -1,11 +1,9 @@
+import { HybridCatalog } from "@/components/catalog/HybridCatalog";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { CategoryPageView } from "@/components/catalog/CategoryPageView";
-import {
-  fetchCategoryById,
-  fetchSubcategories,
-} from "@/lib/api/categories";
+import { fetchCategoryById, fetchSubcategories } from "@/lib/api/categories";
 import { fetchCategoryProducts } from "@/lib/api/products";
 import type { ProductSort } from "@/types/product";
 
@@ -19,7 +17,10 @@ function parseActiveSubs(
 ): string[] {
   const subsRaw = searchParams.subs;
   if (typeof subsRaw === "string" && subsRaw.trim()) {
-    return subsRaw.split(",").map((s) => decodeURIComponent(s.trim())).filter(Boolean);
+    return subsRaw
+      .split(",")
+      .map((s) => decodeURIComponent(s.trim()))
+      .filter(Boolean);
   }
 
   const subRaw = searchParams.subcategory;
@@ -56,9 +57,26 @@ export default async function CategoryPage({
   const minPrice = sp.minPrice ? Number(sp.minPrice) : undefined;
   const maxPrice = sp.maxPrice ? Number(sp.maxPrice) : undefined;
 
-  const pageTitle =
-    activeSubs.length === 1 ? activeSubs[0] : category.name;
+  const pageTitle = activeSubs.length === 1 ? activeSubs[0] : category.name;
 
+  if (process.env.NEXT_PUBLIC_HYBRID_FILTERS === "true" && category.balanceUid)
+    return (
+      <>
+        <SiteHeader />
+        <main className="w-full flex-1 bg-white">
+          <HybridCatalog
+            key={JSON.stringify(sp)}
+            categoryId={category.balanceUid}
+            title={pageTitle}
+            subcategories={activeSubs}
+            initial={{ min: minPrice, max: maxPrice }}
+            page={page}
+            limit={limit}
+            sort={sort}
+          />
+        </main>
+      </>
+    );
   const products = await fetchCategoryProducts({
     categoryName: category.name,
     activeSubs,

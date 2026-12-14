@@ -139,6 +139,8 @@ export interface Product {
   balanceNomenclatureItemUid?: string;
   /** Balance Items პროდუქტის parent `Group` uid — კატეგორიის/ქვეკატეგორიის დასამთხვევად */
   balanceCategoryUid?: string;
+  balanceRx?:boolean;
+  packageWeightKg?:number;
   /** Balance Exchange/Discounts */
   salesDiscountPercent?: number;
   balanceDiscountPercent?: number;

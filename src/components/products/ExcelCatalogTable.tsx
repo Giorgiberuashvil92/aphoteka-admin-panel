@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {api} from "@/lib/api/client";
+import {Enrichment,endpoint,status,statuses,type Management} from "./HybridFilters";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { SalesDiscountModal } from "./SalesDiscountModal";
 import { PharmacistCatalogEditModal } from "./PharmacistCatalogEditModal";
@@ -253,6 +255,11 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
   const [editing, setEditing] = useState<CatalogProduct | null>(null);
   const [filterFields, setFilterFields] = useState<FilterField[]>([]);
   const [filterError, setFilterError] = useState<string | null>(null);
+  const hybrid=mode==="pharmacist-source"||mode==="common";
+  const [management,configure]=useState<Management>();
+  const [progress,filterBy]=useState("");
+  const info=useMemo(()=>new Map(management?.products.map(p=>[p.sku,p])),[management]);
+  const selected=editing&&info.get(editing.sku);
   const salesMode = mode === "discounts";
   const [salesNotice, setSalesNotice] = useState("");
   const canEdit = salesMode || mode === "common" || mode === "pharmacist-source" || mode === "pharmacist-stock";
@@ -262,8 +269,10 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
     setError(null);
     setWarning(null);
     try {
-      const [response] = await Promise.all([
+      const [response,config] = await Promise.all([
+
         productsApi.getAll({ limit: 10000 }),
+        hybrid?api.get<Management>(endpoint+"/management/config"):undefined,
         filterFieldsApi.getActive().then((fields) => {
           setFilterFields(fields.filter((field) => field.isActive).sort((a, b) => a.sortOrder - b.sortOrder));
           setFilterError(null);
@@ -272,6 +281,7 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
           setFilterError("ფილტრების ჩატვირთვა ვერ მოხერხდა. სცადეთ გვერდის განახლება.");
         }),
       ]);
+      configure(config);
       const result = await loadBalanceCatalog(Array.isArray(response.data) ? response.data : []);
       setProducts(result.products);
       setWarning(result.warnings.length ? `ბალანსის წყაროები ვერ ჩაიტვირთა: ${result.warnings.join(", ")}` : null);
@@ -280,7 +290,7 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [hybrid]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -288,10 +298,12 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
     product.balanceNomenclatureItemUid, product,
   ])), [products]);
 
-  const columns = mode === "common" ? COMMON_COLUMNS : mode === "pharmacist-source" ? PHARMACIST_COLUMNS : mode === "pharmacist-stock" ? PHARMACIST_STOCK_COLUMNS : mode === "discounts" ? DISCOUNT_COLUMNS : ACCOUNTANT_COLUMNS;
+  const baseColumns = mode === "common" ? COMMON_COLUMNS : mode === "pharmacist-source" ? PHARMACIST_COLUMNS : mode === "pharmacist-stock" ? PHARMACIST_STOCK_COLUMNS : mode === "discounts" ? DISCOUNT_COLUMNS : ACCOUNTANT_COLUMNS;
+  const columns=useMemo(()=>hybrid?[...baseColumns,"მდგომარეობა","სავალდებულო","შესავსები","Balance","კონფლიქტი","დამატებითი"]:baseColumns,[baseColumns,hybrid]);
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
     return products
+      .filter(p=>!progress||status(info.get(p.sku))===progress)
       .flatMap((product) => mode === "discounts" && product.balanceDiscountRows?.length
         ? product.balanceDiscountRows.map((rule) => ({ ...product, balanceCatalogItem: { ...product.balanceCatalogItem, ...rule } }))
         : [product])
@@ -305,10 +317,21 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
           if (value === undefined || value === "" || (Array.isArray(value) && !value.length)) return [];
           return [`${field.label}: ${Array.isArray(value) ? value.join(", ") : typeof value === "boolean" ? value ? "კი" : "არა" : value}`];
         }).join("; ") || "—";
+        const p=info.get(product.sku);
+        if(hybrid){
+          row["მდგომარეობა"]=status(p);
+          if(p){
+            row["სავალდებულო"]=p.required?p.completed+"/"+p.required:"—";
+            row["შესავსები"]=p.missing.join(", ");
+            row["Balance"]=Object.values(p.derived).filter(v=>v!=null&&(!Array.isArray(v)||v.length)).length+"/"+management?.fields.filter(f=>f.automatic).length;
+            row["კონფლიქტი"]=p.conflicts.join(", ");
+            row["დამატებითი"]=p.applicable.map(k=>k+": "+(p.values[k]??"—")).join("; ");
+          }
+        }
         return { ...withBalanceValues(product, row), __productUid: product.balanceNomenclatureItemUid };
       })
       .filter((row) => !query || columns.some((column) => text(row[column]).toLowerCase().includes(query)));
-  }, [columns, mode, products, search, filterFields]);
+  }, [columns, mode, products, search, filterFields,info,management,progress,hybrid]);
 
   const editingSalesId = salesMode ? salesProductId(editing ?? undefined) : undefined;
 
@@ -326,7 +349,8 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
           setSalesNotice(`${editing.name} · ფასდაკლება შენახულია (${percent}%)`);
         }}
       />}
-      {editing && !salesMode && <PharmacistCatalogEditModal product={editing} columns={columns} filterFields={filterFields} filterError={filterError} displayValues={withBalanceValues(editing, mode === "pharmacist-source" ? pharmacistRow(editing) : genericRow(editing))} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
+      {editing&&hybrid&&selected&&management&&<Enrichment p={selected} config={management} name={editing.name} close={()=>setEditing(null)} saved={()=>{setEditing(null);void load()}}/>}
+      {editing && !hybrid && !salesMode && <PharmacistCatalogEditModal product={editing} columns={columns} filterFields={filterFields} filterError={filterError} displayValues={withBalanceValues(editing, genericRow(editing))} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
       <PageBreadCrumb pageTitle={title} />
       <div className="flex flex-col gap-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -334,6 +358,7 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{salesMode ? "ონლაინ ფასდაკლებების მართვა" : "Excel-ის შესაბამისი ველები"} · {rows.length} ჩანაწერი</p>
         </div>
         <div className="flex gap-2">
+          {hybrid&&<select className="rounded-lg border p-2 dark:bg-gray-900" value={progress} onChange={e=>filterBy(e.target.value)}>{statuses.map((x,i)=><option key={x} value={i?x:""}>{x}</option>)}</select>}
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ძიება..." className="w-56 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-white" />
           <button type="button" onClick={() => void load()} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">განახლება</button>
         </div>
@@ -353,7 +378,7 @@ export default function ExcelCatalogTable({ mode, title }: { mode: CatalogMode; 
                 const product = salesMode
                   ? typeof row.__productUid === "string" ? productsByUid.get(row.__productUid) : undefined
                   : canEdit ? products.find((item) => item.balanceNomenclatureItemUid === row.__productUid) : undefined;
-                const editable = !!product && (!salesMode || !!salesProductId(product));
+                const editable = !!product && (!hybrid||info.has(product.sku)) && (!salesMode || !!salesProductId(product));
                 return <tr key={`${text(row.InternalArticle)}-${index}`} className="hover:bg-gray-50 dark:hover:bg-gray-700">{columns.map((column) => <td key={column} className="max-w-[220px] truncate px-3 py-3 text-gray-700 dark:text-gray-300" title={text(row[column])}>{text(row[column])}</td>)}{canEdit && <td className={salesMode ? "sticky right-0 bg-white px-3 py-3 dark:bg-gray-800" : "px-3 py-3"}>
                   {editable ? <button type="button" className="whitespace-nowrap rounded-lg border border-brand-500 px-3 py-2 text-brand-500" onClick={() => {
                     setSalesNotice("");

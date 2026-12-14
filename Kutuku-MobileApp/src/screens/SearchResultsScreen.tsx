@@ -3,18 +3,20 @@ import { ProductFilterSheet } from '@/src/components/common/ProductFilterSheet';
 import { ProductCard } from '@/src/components/ui';
 import { useTabNavigation } from '@/src/hooks/useTabNavigation';
 import {
-  filterFieldsService,
   type FilterField,
   type ProductFilterValues,
 } from '@/src/services/filter-fields.service';
-import { ProductService } from '@/src/services/product.service';
+import { requestHybrid } from '@/src/services/hybrid';
+import { API_CONFIG } from '@/src/config/api.config';
+import { mapApiProductToMedicine } from '@/src/services/product.service';
 import type { Product } from '@/src/services/product.service';
 import { theme } from '@/src/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  ScrollView,
   Modal,
   Pressable,
   StatusBar,
@@ -34,7 +36,11 @@ type SearchResultsScreenProps = {
   onProductPress: (productId: string) => void;
 };
 
-type SortOption = 'პოპულარობით' | 'ფასი: ზრდადობით' | 'ფასი: კლებადობით' | 'სახელი';
+type SortOption =
+  | 'პოპულარობით'
+  | 'ფასი: ზრდადობით'
+  | 'ფასი: კლებადობით'
+  | 'სახელი';
 
 const SORT_OPTIONS: SortOption[] = [
   'პოპულარობით',
@@ -43,52 +49,14 @@ const SORT_OPTIONS: SortOption[] = [
   'სახელი',
 ];
 
-function productFilterValue(
-  product: Product,
-  key: string,
-): string | string[] | boolean | undefined {
-  const fromFilters = product.filterValues?.[key];
-  if (fromFilters !== undefined) return fromFilters;
-  const fromProduct = (product as unknown as Record<string, unknown>)[key];
-  if (
-    typeof fromProduct === 'string' ||
-    typeof fromProduct === 'boolean' ||
-    (Array.isArray(fromProduct) &&
-      fromProduct.every((v) => typeof v === 'string'))
-  ) {
-    return fromProduct as string | string[] | boolean;
-  }
-  return undefined;
-}
-
-function hasFilterValue(value: string | string[] | boolean | undefined): boolean {
-  if (value === undefined) return false;
-  if (typeof value === 'boolean') return true;
-  if (Array.isArray(value)) return value.some((v) => v.trim().length > 0);
-  return value.trim().length > 0;
-}
-
-function filterValuesForField(products: Product[], key: string): Set<string> {
-  const values = new Set<string>();
-  products.forEach((product) => {
-    const value = productFilterValue(product, key);
-    if (Array.isArray(value)) {
-      value.forEach((v) => {
-        const normalized = v.trim();
-        if (normalized) values.add(normalized);
-      });
-    } else if (typeof value === 'string') {
-      const normalized = value.trim();
-      if (normalized) values.add(normalized);
-    }
-  });
-  return values;
-}
-
+const emptySubs: string[] = [];
+type Facet = Omit<FilterField, 'options'> & {
+  options: { value: string | boolean; label?: string; count: number }[];
+};
 export function SearchResultsScreen({
   searchQuery,
   initialCategory,
-  initialSubcategories = [],
+  initialSubcategories = emptySubs,
   onBack,
   onProductPress,
 }: SearchResultsScreenProps) {
@@ -99,15 +67,19 @@ export function SearchResultsScreen({
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedSort, setSelectedSort] = useState<SortOption>('პოპულარობით');
-  const [activeSubcategories, setActiveSubcategories] = useState<string[]>(initialSubcategories);
+  const [activeSubcategories, setActiveSubcategories] =
+    useState<string[]>(initialSubcategories);
   const [filterFields, setFilterFields] = useState<FilterField[]>([]);
-  const [attributeFilters, setAttributeFilters] = useState<ProductFilterValues>({});
+  const [attributeFilters, setAttributeFilters] = useState<ProductFilterValues>(
+    {},
+  );
   const [showSortModal, setShowSortModal] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
 
-  useEffect(() => {
-    filterFieldsService.getActive().then(setFilterFields);
-  }, []);
+  const [page, setPage] = useState(1),
+    [total, setTotal] = useState(0),
+    [error, setError] = useState(false);
+  const [attempt, retry] = useState(0);
 
   useEffect(() => {
     setActiveSubcategories(initialSubcategories);
@@ -118,61 +90,74 @@ export function SearchResultsScreen({
   }, [searchQuery]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(query), 350);
+    const timer = setTimeout(() => {
+      setPage(1);
+      setDebouncedQuery(query);
+    }, 350);
     return () => clearTimeout(timer);
   }, [query]);
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const subcategoryParam =
-        activeSubcategories.length > 0
-          ? activeSubcategories.join(',')
-          : undefined;
-      const { data } = await ProductService.getProductsFiltered({
-        search: debouncedQuery?.trim() || undefined,
-        category: initialCategory?.trim() || undefined,
-        subcategory: subcategoryParam,
-        filters:
-          Object.keys(attributeFilters).length > 0 ? attributeFilters : undefined,
-        page: 1,
-        limit: 100,
-      });
-      setProducts(data);
-    } catch (e) {
-      console.error('Error loading products:', e);
-      setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [debouncedQuery, initialCategory, attributeFilters, activeSubcategories]);
-
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
-
-  const filteredProducts = useMemo(() => {
-    const result = [...products];
-
-    switch (selectedSort) {
-      case 'ფასი: ზრდადობით':
-        result.sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
-        break;
-      case 'ფასი: კლებადობით':
-        result.sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
-        break;
-      case 'სახელი':
-        result.sort((a, b) => a.name.localeCompare(b.name, 'ka'));
-        break;
-      default:
-        result.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
-        break;
-    }
-
-    return result;
-  }, [products, selectedSort]);
+    const abort = new AbortController();
+    setLoading(true);
+    setError(false);
+    requestHybrid(
+      API_CONFIG.BASE_URL,
+      {
+        search: debouncedQuery.trim(),
+        categoryName: initialCategory?.trim(),
+        subcategories: activeSubcategories,
+        filters: attributeFilters,
+        page,
+        limit: 24,
+        sort: ['popular', 'price-asc', 'price-desc', 'name'][
+          SORT_OPTIONS.indexOf(selectedSort)
+        ],
+      },
+      abort.signal,
+    )
+      .then((data: { products: unknown[]; total: number; facets: Facet[] }) => {
+        if (abort.signal.aborted) return;
+        setProducts(data.products.map(mapApiProductToMedicine));
+        setTotal(data.total);
+        setFilterFields(
+          data.facets.map((f) => ({
+            ...f,
+            id: f.key,
+            isActive: true,
+            options: f.options.map((o) => String(o.value)),
+            counts: Object.fromEntries(
+              f.options.map((o) => [String(o.value), o.count]),
+            ),
+            labels: Object.fromEntries(
+              f.options.map((o) => [
+                String(o.value),
+                o.label || String(o.value),
+              ]),
+            ),
+          })),
+        );
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setError(true);
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, [
+    debouncedQuery,
+    initialCategory,
+    activeSubcategories,
+    attributeFilters,
+    selectedSort,
+    page,
+    attempt,
+  ]);
+  const filteredProducts = products;
 
   const removeAttributeFilter = (key: string, value?: string) => {
+    setPage(1);
     setAttributeFilters((prev) => {
       const next = { ...prev };
       if (!value) {
@@ -205,7 +190,7 @@ export function SearchResultsScreen({
         value.forEach((v) => {
           chips.push({
             id: `${key}-${v}`,
-            label: `${prefix}${v}`,
+            label: `${prefix}${field?.labels?.[v] || v}`,
             onRemove: () => removeAttributeFilter(key, v),
           });
         });
@@ -218,7 +203,11 @@ export function SearchResultsScreen({
       } else {
         chips.push({
           id: key,
-          label: `${prefix}${value}`,
+          label:
+            prefix +
+            (typeof value === 'object'
+              ? [value.min ?? '…', value.max ?? '…'].join(' – ')
+              : value),
           onRemove: () => removeAttributeFilter(key),
         });
       }
@@ -228,45 +217,25 @@ export function SearchResultsScreen({
 
   const activeFilterCount = activeSubcategories.length + attributeChips.length;
 
-  const relevantFilterFields = useMemo(() => {
-    return filterFields
-      .map((field) => {
-        const selectedValue = attributeFilters[field.key];
-        const fieldHasValues = products.some((product) =>
-          hasFilterValue(productFilterValue(product, field.key)),
-        );
-
-        if (!fieldHasValues && selectedValue === undefined) return null;
-
-        if (field.type === 'boolean' || field.type === 'range') {
-          return field;
-        }
-
-        const availableValues = filterValuesForField(products, field.key);
-        const selectedValues = Array.isArray(selectedValue)
-          ? selectedValue
-          : typeof selectedValue === 'string'
-            ? [selectedValue]
-            : [];
-        const options = (field.options ?? []).filter(
-          (option) =>
-            availableValues.has(option) || selectedValues.includes(option),
-        );
-
-        if (options.length === 0 && selectedValues.length === 0) return null;
-        return { ...field, options };
-      })
-      .filter((field): field is FilterField => field !== null);
-  }, [attributeFilters, filterFields, products]);
+  const relevantFilterFields = filterFields;
 
   const listHeader = (
     <View style={styles.listHeaderWrap}>
       <Text style={styles.resultCount} numberOfLines={1}>
-        {loading ? '…' : `${filteredProducts.length} პროდუქტი`}
+        {loading ? '…' : `${total} პროდუქტი`}
         {attributeChips.length > 0
           ? ` · ${attributeChips.map((c) => c.label).join(', ')}`
           : ''}
       </Text>
+      <ScrollView horizontal>
+        {attributeChips.map((c) => (
+          <TouchableOpacity key={c.id} onPress={c.onRemove}>
+            <Text style={{ padding: 9, color: theme.colors.primary }}>
+              {c.label} ×
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
     </View>
   );
 
@@ -276,7 +245,11 @@ export function SearchResultsScreen({
 
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.75}>
+          <TouchableOpacity
+            onPress={onBack}
+            style={styles.backButton}
+            activeOpacity={0.75}
+          >
             <Ionicons name="chevron-back" size={24} color="#2A3A7A" />
           </TouchableOpacity>
           {categoryTitle ? (
@@ -288,7 +261,10 @@ export function SearchResultsScreen({
           )}
           {attributeChips.length > 0 ? (
             <TouchableOpacity
-              onPress={() => setAttributeFilters({})}
+              onPress={() => {
+                setPage(1);
+                setAttributeFilters({});
+              }}
               hitSlop={8}
               activeOpacity={0.7}
               style={styles.headerAction}
@@ -327,13 +303,26 @@ export function SearchResultsScreen({
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
         </View>
+      ) : error ? (
+        <TouchableOpacity
+          style={styles.emptyWrap}
+          onPress={() => retry((x) => x + 1)}
+        >
+          <Text>ჩატვირთვა ვერ მოხერხდა · ხელახლა ცდა</Text>
+        </TouchableOpacity>
       ) : filteredProducts.length === 0 ? (
         <View style={styles.emptyWrap}>
           {listHeader}
           <View style={styles.emptyState}>
-            <Ionicons name="search-outline" size={32} color={theme.colors.primary} />
+            <Ionicons
+              name="search-outline"
+              size={32}
+              color={theme.colors.primary}
+            />
             <Text style={styles.emptyTitle}>პროდუქტი ვერ მოიძებნა</Text>
-            <Text style={styles.emptySubtitle}>სცადე სხვა ფილტრი ან ფილტრის მოხსნა</Text>
+            <Text style={styles.emptySubtitle}>
+              სცადე სხვა ფილტრი ან ფილტრის მოხსნა
+            </Text>
           </View>
         </View>
       ) : (
@@ -342,6 +331,31 @@ export function SearchResultsScreen({
           keyExtractor={(item) => item.id}
           numColumns={2}
           ListHeaderComponent={listHeader}
+          ListFooterComponent={
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-around',
+                padding: 15,
+              }}
+            >
+              <TouchableOpacity
+                disabled={page === 1}
+                onPress={() => setPage(page - 1)}
+              >
+                <Text>წინა</Text>
+              </TouchableOpacity>
+              <Text>
+                {page} / {Math.ceil(total / 24)}
+              </Text>
+              <TouchableOpacity
+                disabled={page * 24 >= total}
+                onPress={() => setPage(page + 1)}
+              >
+                <Text>შემდეგი</Text>
+              </TouchableOpacity>
+            </View>
+          }
           style={styles.productsFlatList}
           contentContainerStyle={[
             styles.productsList,
@@ -358,9 +372,13 @@ export function SearchResultsScreen({
                 currentPrice={item.price}
                 originalPrice={item.oldPrice}
                 discount={item.discountPercentage}
-                conditionalDiscountPercentage={item.conditionalDiscountPercentage}
+                conditionalDiscountPercentage={
+                  item.conditionalDiscountPercentage
+                }
                 conditionalDiscountAmount={item.conditionalDiscountAmount}
-                conditionalDiscountMinOrderAmount={item.conditionalDiscountMinOrderAmount}
+                conditionalDiscountMinOrderAmount={
+                  item.conditionalDiscountMinOrderAmount
+                }
                 conditionalDiscountCondition={item.conditionalDiscountCondition}
                 conditionalDiscountSchedule={item.conditionalDiscountSchedule}
                 conditionalDiscountComments={item.conditionalDiscountComments}
@@ -394,7 +412,11 @@ export function SearchResultsScreen({
           onPress={() => setShowFilterModal(true)}
           activeOpacity={0.85}
         >
-          <Ionicons name="funnel-outline" size={18} color={theme.colors.white} />
+          <Ionicons
+            name="funnel-outline"
+            size={18}
+            color={theme.colors.white}
+          />
           <Text style={styles.floatingBarText}>ფილტრი</Text>
           {activeFilterCount > 0 ? (
             <View style={styles.floatingBadge}>
@@ -420,14 +442,20 @@ export function SearchResultsScreen({
         animationType="fade"
         onRequestClose={() => setShowSortModal(false)}
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setShowSortModal(false)}>
-          <View style={[styles.sortSheet, { paddingBottom: insets.bottom + 16 }]}>
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setShowSortModal(false)}
+        >
+          <View
+            style={[styles.sortSheet, { paddingBottom: insets.bottom + 16 }]}
+          >
             <Text style={styles.sheetTitle}>სორტირება</Text>
             {SORT_OPTIONS.map((option) => (
               <TouchableOpacity
                 key={option}
                 style={styles.sheetOption}
                 onPress={() => {
+                  setPage(1);
                   setSelectedSort(option);
                   setShowSortModal(false);
                 }}
@@ -441,7 +469,11 @@ export function SearchResultsScreen({
                   {option}
                 </Text>
                 {selectedSort === option && (
-                  <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
+                  <Ionicons
+                    name="checkmark"
+                    size={18}
+                    color={theme.colors.primary}
+                  />
                 )}
               </TouchableOpacity>
             ))}
@@ -455,10 +487,12 @@ export function SearchResultsScreen({
         values={attributeFilters}
         onClose={() => setShowFilterModal(false)}
         onApply={(values) => {
+          setPage(1);
           setAttributeFilters(values);
           setShowFilterModal(false);
         }}
         onClear={() => {
+          setPage(1);
           setAttributeFilters({});
           setShowFilterModal(false);
         }}

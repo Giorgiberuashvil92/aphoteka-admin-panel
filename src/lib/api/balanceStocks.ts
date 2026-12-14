@@ -156,7 +156,7 @@ export async function getBalanceItemsSeries(
 export {
   itemPricingRowsForDbProducts,
   rowsFromBalanceItemPricing,
-} from '@/lib/api/balancePricing';
+} from '@/lib/api/balanceSku';
 
 export function rowsFromBalancePrices(data: unknown): Record<string, unknown>[] {
   return rowsFromBalanceData(data);
