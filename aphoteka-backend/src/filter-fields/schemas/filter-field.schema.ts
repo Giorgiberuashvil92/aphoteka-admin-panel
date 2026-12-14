@@ -7,6 +7,14 @@ export type FilterFieldType = 'select' | 'multi' | 'boolean' | 'range';
 
 @Schema({ timestamps: true })
 export class FilterField {
+  @Prop({ default: false }) automatic?: boolean;
+  @Prop({ default: true }) visible?: boolean;
+  @Prop() unit?: string;
+  @Prop({ type: Object }) aliases?: Record<string, string>;
+  @Prop({ type: [Object], default: [] })
+  rules?: import('../../hybrid/engine').Rule[];
+  @Prop({ type: [Object], select: false, default: [] }) history?: unknown[];
+
   @Prop({ required: true, unique: true })
   key: string;
 

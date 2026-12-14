@@ -16,18 +16,26 @@ export class FilterFieldsService {
   ) {}
 
   findAll(): Promise<FilterField[]> {
-    return this.filterFieldModel.find().sort({ sortOrder: 1, label: 1 }).exec();
+    return this.filterFieldModel
+      .find()
+      .select('-rules -aliases -history')
+      .sort({ sortOrder: 1, label: 1 })
+      .exec();
   }
 
   findActive(): Promise<FilterField[]> {
     return this.filterFieldModel
-      .find({ isActive: true })
+      .find({ isActive: true, visible: { $ne: false } })
+      .select('-rules -aliases -history')
       .sort({ sortOrder: 1, label: 1 })
       .exec();
   }
 
   findOne(id: string): Promise<FilterField | null> {
-    return this.filterFieldModel.findById(id).exec();
+    return this.filterFieldModel
+      .findById(id)
+      .select('-rules -aliases -history')
+      .exec();
   }
 
   async create(dto: CreateFilterFieldDto): Promise<FilterField> {
@@ -50,6 +58,14 @@ export class FilterFieldsService {
     id: string,
     dto: UpdateFilterFieldDto,
   ): Promise<FilterField | null> {
+    const current = await this.findOne(id);
+    if (!current) return null;
+    if (
+      current.automatic ||
+      (dto.key && dto.key.trim() !== current.key) ||
+      (dto.type && dto.type !== current.type)
+    )
+      throw new ConflictException('A migration is required');
     if (dto.key) {
       const existing = await this.filterFieldModel
         .findOne({ key: dto.key.trim(), _id: { $ne: id } })
@@ -68,6 +84,8 @@ export class FilterFieldsService {
   }
 
   remove(id: string): Promise<FilterField | null> {
-    return this.filterFieldModel.findByIdAndDelete(id).exec();
+    return this.filterFieldModel
+      .findByIdAndUpdate(id, { isActive: false }, { new: true })
+      .exec();
   }
 }

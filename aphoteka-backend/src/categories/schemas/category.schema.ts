@@ -20,6 +20,9 @@ export class Category {
   @Prop()
   balanceParentUid?: string;
 
+  @Prop({default:false})
+  balanceRetired?: boolean;
+
   @Prop({ default: '#E8F5E9' })
   color?: string;
 

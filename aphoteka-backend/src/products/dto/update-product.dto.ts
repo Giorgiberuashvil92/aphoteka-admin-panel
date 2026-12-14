@@ -19,6 +19,8 @@ import { BalanceStockBreakdownLineDto } from './balance-stock-breakdown-line.dto
  * (`forbidNonWhitelisted` → „property X should not exist“). აქ ყველა ველი პირდაპირაა აღწერილი.
  */
 export class UpdateProductDto {
+  @IsOptional() @IsBoolean() balanceRx?:boolean;
+  @IsOptional() @IsNumber() @Min(0) packageWeightKg?:number;
   @IsUUID()
   @IsOptional()
   productStrengthId?: string;

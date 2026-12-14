@@ -116,6 +116,9 @@ ProductStrengthSchema.set('toObject', {
 
 @Schema({ timestamps: true })
 export class Product {
+  @Prop({type:Boolean}) balanceRx?:boolean;
+  @Prop({type:Number}) packageWeightKg?:number;
+
   @Prop({ type: Types.ObjectId, ref: 'ProductStrength' })
   productStrengthId?: Types.ObjectId;
 
@@ -367,6 +370,7 @@ export class Product {
 }
 
 export const ProductSchema = SchemaFactory.createForClass(Product);
+ProductSchema.index({active:1,balanceCategoryUid:1,sku:1});
 
 // Transform _id to id for both JSON and Object responses
 const transformId = (doc: any, ret: any) => {
