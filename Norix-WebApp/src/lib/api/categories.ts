@@ -36,6 +36,7 @@ export async function fetchCategoryById(
     if (!res.ok) return null;
     const raw = await res.json();
     return {
+      balanceUid:raw.balanceUid?.toLowerCase(),
       id: String(raw.id ?? categoryId),
       name: String(raw.name ?? ""),
       productCount: Number(raw.productCount ?? 0),

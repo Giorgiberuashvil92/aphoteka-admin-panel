@@ -14,6 +14,9 @@ import { BalanceItemSeriesLineDto } from './balance-item-series-line.dto';
 import { BalanceStockBreakdownLineDto } from './balance-stock-breakdown-line.dto';
 
 export class CreateProductDto {
+  @IsOptional() @IsBoolean() balanceRx?:boolean;
+  @IsOptional() @IsNumber() @Min(0) packageWeightKg?:number;
+
   @IsUUID()
   @IsOptional()
   productStrengthId?: string;

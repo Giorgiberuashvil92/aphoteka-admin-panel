@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, type ClientSession } from 'mongoose';
 import { BalanceExchangeService } from '../balance/balance-exchange.service';
 import {
   Category,
@@ -30,8 +30,6 @@ import {
   type BalanceItemSeriesLine,
   type BalanceSyncProductPatch,
 } from '../balance/balance-sync.util';
-import { CreateProductDto } from './dto/create-product.dto';
-import { UpdateProductDto } from './dto/update-product.dto';
 import { Product, ProductDocument } from './schemas/product.schema';
 
 const DISCOUNT_SYNC_FIELDS = [
@@ -121,19 +119,22 @@ export class BalanceProductsSyncService {
     let parentUid = this.balanceGroupParentUid(row);
     const seen = new Set<string>();
     let depth = 0;
-    while (parentUid && parentUid !== NULL_BALANCE_UID && depth < 50) {
+    while (parentUid && parentUid !== NULL_BALANCE_UID) {
       const key = parentUid.toLowerCase();
-      if (seen.has(key)) break;
+      if (seen.has(key)) throw new Error('Balance group cycle');
       seen.add(key);
       const parent = groupByUid.get(key);
-      if (!parent) break;
+      if (!parent) throw new Error('Missing Balance parent');
       depth++;
       parentUid = this.balanceGroupParentUid(parent);
     }
     return depth;
   }
 
-  private async syncBalanceCategories(items: Record<string, unknown>[]) {
+  private async syncBalanceCategories(
+    items: Record<string, unknown>[],
+    session: ClientSession,
+  ) {
     const groups = items.filter(isBalanceGroupRow);
     if (groups.length === 0) return { created: 0, updated: 0, total: 0 };
 
@@ -143,29 +144,30 @@ export class BalanceProductsSyncService {
       if (uid) groupByUid.set(uid.toLowerCase(), row);
     }
 
+    if (groupByUid.size !== groups.length)
+      throw new Error('Invalid or duplicate Balance group uid');
+    for (const row of groups) this.balanceGroupDepth(row, groupByUid);
     const sortedGroups = [...groups].sort(
       (a, b) =>
         this.balanceGroupDepth(a, groupByUid) -
         this.balanceGroupDepth(b, groupByUid),
     );
 
-    const existing = await this.categoryModel.find().lean().exec();
+    const existing = await this.categoryModel
+      .find()
+      .session(session)
+      .lean()
+      .exec();
     const byBalanceUid = new Map<string, any>();
-    const byParentAndName = new Map<string, any>();
-    const nameKey = (parentId: unknown, name: string) =>
-      `${parentId ? String(parentId) : 'root'}::${name.trim().toLowerCase()}`;
 
     for (const category of existing as any[]) {
       if (category.balanceUid) {
         byBalanceUid.set(String(category.balanceUid).toLowerCase(), category);
       }
-      byParentAndName.set(nameKey(category.parentId, category.name), category);
     }
 
     let created = 0;
     let updated = 0;
-    const errors: string[] = [];
-
     for (const row of sortedGroups) {
       const balanceUid = getItemUuid(row);
       if (!balanceUid) continue;
@@ -185,43 +187,49 @@ export class BalanceProductsSyncService {
             ? parentBalanceUid
             : undefined,
         active: true,
+        balanceRetired: false,
         sortOrder: Number(row.Code ?? row.SortOrder ?? 0) || 0,
       };
-      const existingCategory =
-        byBalanceUid.get(balanceUid.toLowerCase()) ??
-        byParentAndName.get(nameKey(parentId, name));
+      const existingCategory = byBalanceUid.get(balanceUid.toLowerCase());
 
-      try {
-        if (existingCategory?._id) {
-          const doc = await this.categoryModel
-            .findByIdAndUpdate(existingCategory._id, payload, { new: true })
-            .lean()
-            .exec();
-          if (doc) {
-            byBalanceUid.set(balanceUid.toLowerCase(), doc);
-            byParentAndName.set(
-              nameKey((doc as any).parentId, (doc as any).name),
-              doc,
-            );
-          }
-          updated++;
-        } else {
-          const doc = await this.categoryModel.create(payload);
-          const plain = doc.toObject();
-          byBalanceUid.set(balanceUid.toLowerCase(), plain);
-          byParentAndName.set(nameKey(plain.parentId, plain.name), plain);
-          created++;
+      if (existingCategory?._id) {
+        const doc = await this.categoryModel
+          .findByIdAndUpdate(
+            existingCategory._id,
+            payload.balanceParentUid
+              ? payload
+              : { $set: payload, $unset: { balanceParentUid: 1 } },
+            { new: true, session },
+          )
+          .lean()
+          .exec();
+        if (doc) {
+          byBalanceUid.set(balanceUid.toLowerCase(), doc);
         }
-      } catch (e) {
-        errors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+        updated++;
+      } else {
+        const [doc] = await this.categoryModel.create([payload], { session });
+        const plain = doc.toObject();
+        byBalanceUid.set(balanceUid.toLowerCase(), plain);
+        created++;
       }
     }
+    // CAT-13. Keep removed group records and rules available for inspection.
+    await this.categoryModel.updateMany(
+      {
+        balanceUid: {
+          $type: 'string',
+          $nin: groups.map((row) => getItemUuid(row)),
+        },
+      },
+      { $set: { balanceRetired: true } },
+      { session },
+    );
 
     return {
       created,
       updated,
       total: groups.length,
-      errors: errors.length ? errors : undefined,
     };
   }
 
@@ -260,10 +268,6 @@ export class BalanceProductsSyncService {
       }
 
       const items = getBalanceItems(balanceData);
-      const categoriesSync = await this.syncBalanceCategories(items);
-      this.logger.log(
-        `[sync] Balance categories: created=${categoriesSync.created} updated=${categoriesSync.updated} total=${categoriesSync.total}`,
-      );
       const leafUuids = [
         ...new Set(
           items
@@ -344,6 +348,7 @@ export class BalanceProductsSyncService {
 
       const skuToBalanceItemUid = buildSkuToBalanceItemUid(leafItems);
 
+      let discountsLoaded = false;
       let discountByItemUid = new Map<string, BalanceDiscountForItem>();
       let discountUnconditional: BalanceDiscountForItem | undefined;
       try {
@@ -351,6 +356,7 @@ export class BalanceProductsSyncService {
           await this.balanceExchange.fetchBalanceDiscountsForSync();
         if (discountsRaw != null) {
           const maps = buildDiscountMapsFromBalanceApi(discountsRaw, items);
+          discountsLoaded = true;
           discountByItemUid = maps.byItemUid;
           discountUnconditional = maps.unconditional;
         }
@@ -397,35 +403,18 @@ export class BalanceProductsSyncService {
         });
       }
 
-      if (withSku.length === 0) {
-        return {
-          ok: true,
-          created: 0,
-          updated: 0,
-          total: 0,
-          categories: categoriesSync,
-        };
-      }
-
-      const existingList = await this.productModel
-        .find({}, { _id: 1, sku: 1 })
-        .lean()
-        .exec();
-      const bySku = new Map<string, string>();
-      for (const p of existingList) {
-        const sku = String(p.sku ?? '').trim();
-        if (sku) bySku.set(sku, String(p._id));
-      }
-
-      let created = 0;
-      let updated = 0;
-      const errors: string[] = [];
-
-      for (const product of withSku) {
-        const sku = String(product.sku ?? '').trim();
-        if (!sku) continue;
-
-        const id = bySku.get(sku);
+      // SY-10/11. Finish HTTP reads before beginning the database transaction.
+      if (!withSku.length || !items.some(isBalanceGroupRow))
+        throw new Error('Incomplete Balance catalogue');
+      if (
+        leafItems.some(
+          (item) => !String(item.Code ?? item.code ?? '').trim(),
+        ) ||
+        new Set(withSku.map((p) => p.sku)).size !== withSku.length
+      )
+        throw new Error('Missing or duplicate Balance Code');
+      const writes = withSku.map((product) => {
+        const sku = String(product.sku).trim();
         const itemUid = skuToBalanceItemUid.get(sku) ?? '';
         const agg = itemUid ? stockByItemUid.get(itemUid) : undefined;
         const stockLines = agg?.lines ?? [];
@@ -452,35 +441,55 @@ export class BalanceProductsSyncService {
           agg,
         );
 
-        try {
-          if (id) {
-            const unset: Record<string, 1> = {};
-            for (const field of DISCOUNT_SYNC_FIELDS) {
-              if (payload[field] === undefined) unset[field] = 1;
-            }
-            if (payload.balanceDiscountPercent !== undefined) {
-              unset.balanceDiscountAmount = 1;
-            }
-            if (payload.balanceDiscountAmount !== undefined) {
-              unset.balanceDiscountPercent = 1;
-            }
-            const update =
-              Object.keys(unset).length > 0
-                ? { $set: payload as UpdateProductDto, $unset: unset }
-                : (payload as UpdateProductDto);
-            await this.productModel.findByIdAndUpdate(id, update).exec();
-            updated++;
-          } else {
-            const doc = await this.productModel.create(
-              payload as unknown as CreateProductDto,
-            );
-            created++;
-            bySku.set(sku, String(doc._id));
-          }
-        } catch (e: unknown) {
-          errors.push(`${sku}: ${e instanceof Error ? e.message : String(e)}`);
+        const unset: Record<string, 1> = {};
+        for (const field of [
+          ...(discountsLoaded ? DISCOUNT_SYNC_FIELDS : []),
+          'balanceRx',
+          'packageWeightKg',
+          'balanceCategoryUid',
+          'productNameBrand',
+          'countryOfOrigin',
+          'strength',
+          'dosageForm',
+        ]) {
+          if (payload[field] === undefined) unset[field] = 1;
         }
-      }
+        if (payload.balanceDiscountPercent !== undefined) {
+          unset.balanceDiscountAmount = 1;
+        }
+        if (payload.balanceDiscountAmount !== undefined) {
+          unset.balanceDiscountPercent = 1;
+        }
+        const set = Object.fromEntries(
+          Object.entries(payload).filter(
+            ([k, v]) =>
+              v !== undefined && !(k in unset) && k !== 'filterValues',
+          ),
+        );
+        return {
+          updateOne: {
+            filter: { sku },
+            update: { $set: set, $unset: unset },
+            upsert: true,
+          },
+        };
+      });
+      const { categoriesSync, created, updated } =
+        await this.productModel.db.transaction(async (session) => {
+          const categoriesSync = await this.syncBalanceCategories(
+            items,
+            session,
+          );
+          const outcome = await this.productModel.bulkWrite(writes, {
+            session,
+            ordered: true,
+          });
+          return {
+            categoriesSync,
+            created: outcome.upsertedCount,
+            updated: outcome.matchedCount,
+          };
+        });
 
       let itemsSeriesBulkLineCount = 0;
       for (const lines of bulkGrouped.values()) {
@@ -497,7 +506,7 @@ export class BalanceProductsSyncService {
         updated,
         total: withSku.length,
         categories: categoriesSync,
-        errors: errors.length ? errors : undefined,
+
         itemsSeriesBulkUsed: bulkGrouped.size > 0,
         itemsSeriesBulkLineCount:
           bulkGrouped.size > 0 ? itemsSeriesBulkLineCount : undefined,

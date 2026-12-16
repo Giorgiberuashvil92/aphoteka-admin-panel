@@ -9,12 +9,7 @@ export * from './users';
 export * from './auth';
 export * from './promotions';
 export * from './categories';
-export {
-  getBalanceTokenInstance,
-  getEncodedToken,
-  fetchBalanceStocks,
-  BALANCE_STOCKS_URL,
-} from './balanceClient';
+// Server-only Balance transport must never enter client bundles.
 
 // Re-export all API modules
 export { productsApi } from './products';

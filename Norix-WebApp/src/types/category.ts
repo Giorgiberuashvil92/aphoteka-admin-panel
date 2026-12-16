@@ -1,4 +1,5 @@
 export interface Category {
+  balanceUid?:string;
   id: string;
   name: string;
   productCount: number;

@@ -9,7 +9,7 @@ import type {
 const PLACEHOLDER_IMAGE =
   "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=400";
 
-function mapApiProduct(raw: Record<string, unknown>): Product {
+export function mapApiProduct(raw: Record<string, unknown>): Product {
   const listPrice = Number(raw.price ?? raw.listPrice ?? 0);
   const discountAmt = Number(raw.discountAmount ?? raw.balanceDiscountAmount ?? 0);
   const discountPct = Number(

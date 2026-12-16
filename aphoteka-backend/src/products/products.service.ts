@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Product, ProductDocument } from './schemas/product.schema';
@@ -176,6 +176,8 @@ export class ProductsService {
         >;
         const attrFilters: Record<string, unknown>[] = [];
         for (const [key, value] of Object.entries(parsed)) {
+          if(!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)||key in Object.prototype||
+              ![value].flat().every(v=>['string','number','boolean'].includes(typeof v))) throw new BadRequestException('Invalid filter');
           if (value === undefined || value === null || value === '') continue;
           if (Array.isArray(value)) {
             if (value.length === 0) continue;
@@ -195,7 +197,7 @@ export class ProductsService {
           }
         }
       } catch {
-        /* ignore invalid JSON */
+        throw new BadRequestException('Invalid filter');
       }
     }
 

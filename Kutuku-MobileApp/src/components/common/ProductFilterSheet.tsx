@@ -1,5 +1,8 @@
 import { theme } from '@/src/theme';
-import type { FilterField, ProductFilterValues } from '@/src/services/filter-fields.service';
+import type {
+  FilterField,
+  ProductFilterValues,
+} from '@/src/services/filter-fields.service';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -8,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -23,11 +27,16 @@ type ProductFilterSheetProps = {
 
 function formatValueSummary(
   field: FilterField,
-  value: string | string[] | boolean | undefined,
+  value: ProductFilterValues[string] | undefined,
 ): string {
   if (value === undefined || value === '') return 'აირჩიეთ';
   if (typeof value === 'boolean') return value ? 'კი' : 'არა';
-  if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : 'აირჩიეთ';
+  if (Array.isArray(value))
+    return value.length > 0
+      ? value.map((x) => field.labels?.[x] || x).join(', ')
+      : 'აირჩიეთ';
+  if (typeof value === 'object')
+    return [value.min ?? '…', value.max ?? '…'].join(' – ');
   return String(value);
 }
 
@@ -47,18 +56,20 @@ export function ProductFilterSheet({
   }, [visible, values]);
 
   const visibleFields = useMemo(
-    () => fields.filter((f) => f.isActive && f.type !== 'range'),
+    () => fields.filter((f) => f.isActive),
     [fields],
   );
 
+  const [term, find] = useState('');
   const openPicker = (field: FilterField) => {
     setDraft((prev) => ({ ...prev }));
+    find('');
     setPickerField(field);
   };
 
   const setDraftValue = (
     key: string,
-    value: string | string[] | boolean | undefined,
+    value: ProductFilterValues[string] | undefined,
   ) => {
     setDraft((prev) => {
       const next = { ...prev };
@@ -108,7 +119,10 @@ export function ProductFilterSheet({
               <Text style={styles.title}>ფილტრი</Text>
               <Ionicons name="chevron-down" size={16} color="#2A3A7A" />
             </View>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
               <Ionicons name="close" size={22} color="#2A3A7A" />
             </TouchableOpacity>
           </View>
@@ -127,7 +141,11 @@ export function ProductFilterSheet({
                     <Text style={styles.rowValue} numberOfLines={1}>
                       {formatValueSummary(field, draft[field.key])}
                     </Text>
-                    <Ionicons name="chevron-forward" size={16} color="#9CA3AF" />
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color="#9CA3AF"
+                    />
                   </View>
                 </TouchableOpacity>
               ))
@@ -143,7 +161,11 @@ export function ProductFilterSheet({
           </ScrollView>
 
           <View style={styles.footer}>
-            <TouchableOpacity style={styles.clearBtn} onPress={onClear} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={onClear}
+              activeOpacity={0.8}
+            >
               <Ionicons name="trash-outline" size={20} color="#EB5757" />
             </TouchableOpacity>
             <TouchableOpacity
@@ -163,104 +185,198 @@ export function ProductFilterSheet({
         animationType="fade"
         onRequestClose={() => setPickerField(null)}
       >
-        <Pressable style={styles.pickerBackdrop} onPress={() => setPickerField(null)}>
+        <Pressable
+          style={styles.pickerBackdrop}
+          onPress={() => setPickerField(null)}
+        >
           <View style={styles.pickerSheet}>
             <Text style={styles.pickerTitle}>{pickerField?.label}</Text>
-            {pickerField?.type === 'boolean' ? (
-              <>
-                {(['კი', 'არა'] as const).map((label, i) => {
-                  const boolVal = i === 0;
-                  const selected = draft[pickerField.key] === boolVal;
-                  return (
-                    <TouchableOpacity
-                      key={label}
-                      style={styles.pickerOption}
-                      onPress={() => {
-                        setDraftValue(pickerField.key, boolVal);
-                        setPickerField(null);
-                      }}
-                    >
-                      <Text style={[styles.pickerOptionText, selected && styles.pickerOptionActive]}>
-                        {label}
-                      </Text>
-                      {selected ? (
-                        <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                      ) : null}
-                    </TouchableOpacity>
-                  );
-                })}
-                <TouchableOpacity
-                  style={styles.pickerOption}
-                  onPress={() => {
-                    setDraftValue(pickerField.key, undefined);
-                    setPickerField(null);
-                  }}
-                >
-                  <Text style={styles.pickerOptionText}>გასუფთავება</Text>
-                </TouchableOpacity>
-              </>
-            ) : pickerField?.type === 'multi' ? (
-              <>
-                {(pickerField.options ?? []).map((opt) => {
-                  const current = draft[pickerField.key];
-                  const selected = Array.isArray(current)
-                    ? current.includes(opt)
-                    : current === opt;
-                  return (
-                    <TouchableOpacity
-                      key={opt}
-                      style={styles.pickerOption}
-                      onPress={() => toggleMulti(pickerField.key, opt)}
-                    >
-                      <Text style={[styles.pickerOptionText, selected && styles.pickerOptionActive]}>
-                        {opt}
-                      </Text>
-                      {selected ? (
-                        <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                      ) : null}
-                    </TouchableOpacity>
-                  );
-                })}
-                <TouchableOpacity
-                  style={styles.pickerDone}
-                  onPress={() => setPickerField(null)}
-                >
-                  <Text style={styles.pickerDoneText}>დახურვა</Text>
-                </TouchableOpacity>
-              </>
-            ) : pickerField ? (
-              <>
-                {(pickerField.options ?? []).map((opt) => {
-                  const selected = draft[pickerField.key] === opt;
-                  return (
-                    <TouchableOpacity
-                      key={opt}
-                      style={styles.pickerOption}
-                      onPress={() => {
-                        setDraftValue(pickerField.key, opt);
-                        setPickerField(null);
-                      }}
-                    >
-                      <Text style={[styles.pickerOptionText, selected && styles.pickerOptionActive]}>
-                        {opt}
-                      </Text>
-                      {selected ? (
-                        <Ionicons name="checkmark" size={18} color={theme.colors.primary} />
-                      ) : null}
-                    </TouchableOpacity>
-                  );
-                })}
-                <TouchableOpacity
-                  style={styles.pickerOption}
-                  onPress={() => {
-                    setDraftValue(pickerField.key, undefined);
-                    setPickerField(null);
-                  }}
-                >
-                  <Text style={styles.pickerOptionText}>გასუფთავება</Text>
-                </TouchableOpacity>
-              </>
-            ) : null}
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {pickerField && pickerField.options.length > 6 && (
+                <TextInput
+                  placeholder="ძიება"
+                  value={term}
+                  onChangeText={find}
+                  style={styles.rowLabel}
+                />
+              )}
+              {pickerField?.type === 'range' ? (
+                <>
+                  {(['min', 'max'] as const).map((k) => {
+                    const v = draft[pickerField.key],
+                      bounds =
+                        typeof v === 'object' && !Array.isArray(v) ? v : {};
+                    return (
+                      <View key={k} style={styles.row}>
+                        <Text>
+                          {k === 'min' ? 'მინ.' : 'მაქს.'} {pickerField.unit}
+                        </Text>
+                        <TextInput
+                          keyboardType="decimal-pad"
+                          placeholder={String(pickerField[k] ?? '')}
+                          defaultValue={String(bounds[k] ?? '')}
+                          style={{ minWidth: 110, padding: 10 }}
+                          onChangeText={(s) => {
+                            const next = { ...bounds };
+                            if (!s.trim()) delete next[k];
+                            else {
+                              const n = Number(s.replace(',', '.'));
+                              if (!Number.isFinite(n)) return;
+                              next[k] = n;
+                            }
+                            setDraftValue(
+                              pickerField.key,
+                              Object.keys(next).length ? next : undefined,
+                            );
+                          }}
+                        />
+                      </View>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={styles.pickerDone}
+                    onPress={() => setPickerField(null)}
+                  >
+                    <Text style={styles.pickerDoneText}>დახურვა</Text>
+                  </TouchableOpacity>
+                </>
+              ) : pickerField?.type === 'boolean' ? (
+                <>
+                  {(['კი', 'არა'] as const).map((label, i) => {
+                    const boolVal = i === 0;
+                    const selected = draft[pickerField.key] === boolVal;
+                    return (
+                      <TouchableOpacity
+                        key={label}
+                        style={styles.pickerOption}
+                        onPress={() => {
+                          setDraftValue(pickerField.key, boolVal);
+                          setPickerField(null);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.pickerOptionText,
+                            selected && styles.pickerOptionActive,
+                          ]}
+                        >
+                          {label} ({pickerField.counts?.[String(boolVal)] ?? 0})
+                        </Text>
+                        {selected ? (
+                          <Ionicons
+                            name="checkmark"
+                            size={18}
+                            color={theme.colors.primary}
+                          />
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={styles.pickerOption}
+                    onPress={() => {
+                      setDraftValue(pickerField.key, undefined);
+                      setPickerField(null);
+                    }}
+                  >
+                    <Text style={styles.pickerOptionText}>გასუფთავება</Text>
+                  </TouchableOpacity>
+                </>
+              ) : pickerField?.type === 'multi' ? (
+                <>
+                  {(pickerField.options ?? [])
+                    .filter((opt) =>
+                      (pickerField.labels?.[opt] || opt)
+                        .toLowerCase()
+                        .includes(term.toLowerCase()),
+                    )
+                    .map((opt) => {
+                      const current = draft[pickerField.key];
+                      const selected = Array.isArray(current)
+                        ? current.includes(opt)
+                        : current === opt;
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={styles.pickerOption}
+                          onPress={() => toggleMulti(pickerField.key, opt)}
+                        >
+                          <Text
+                            style={[
+                              styles.pickerOptionText,
+                              selected && styles.pickerOptionActive,
+                            ]}
+                          >
+                            {pickerField.labels?.[opt] || opt} (
+                            {pickerField.counts?.[opt] ?? 0})
+                          </Text>
+                          {selected ? (
+                            <Ionicons
+                              name="checkmark"
+                              size={18}
+                              color={theme.colors.primary}
+                            />
+                          ) : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  <TouchableOpacity
+                    style={styles.pickerDone}
+                    onPress={() => setPickerField(null)}
+                  >
+                    <Text style={styles.pickerDoneText}>დახურვა</Text>
+                  </TouchableOpacity>
+                </>
+              ) : pickerField ? (
+                <>
+                  {(pickerField.options ?? [])
+                    .filter((opt) =>
+                      (pickerField.labels?.[opt] || opt)
+                        .toLowerCase()
+                        .includes(term.toLowerCase()),
+                    )
+                    .map((opt) => {
+                      const selected = draft[pickerField.key] === opt;
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={styles.pickerOption}
+                          onPress={() => {
+                            setDraftValue(pickerField.key, opt);
+                            setPickerField(null);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.pickerOptionText,
+                              selected && styles.pickerOptionActive,
+                            ]}
+                          >
+                            {pickerField.labels?.[opt] || opt} (
+                            {pickerField.counts?.[opt] ?? 0})
+                          </Text>
+                          {selected ? (
+                            <Ionicons
+                              name="checkmark"
+                              size={18}
+                              color={theme.colors.primary}
+                            />
+                          ) : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  <TouchableOpacity
+                    style={styles.pickerOption}
+                    onPress={() => {
+                      setDraftValue(pickerField.key, undefined);
+                      setPickerField(null);
+                    }}
+                  >
+                    <Text style={styles.pickerOptionText}>გასუფთავება</Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
+            </ScrollView>
           </View>
         </Pressable>
       </Modal>

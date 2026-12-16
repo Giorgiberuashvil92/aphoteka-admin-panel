@@ -47,6 +47,17 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      if (
+        check.role === UserRole.OPERATIONS &&
+        ![
+          "/products/pharmacist-catalog-source",
+          "/products/excel-catalog",
+        ].includes(pathname || "")
+      ) {
+        setState("redirect");
+        router.replace("/products/pharmacist-catalog-source");
+        return;
+      }
       if (check.role === UserRole.WAREHOUSE_STAFF && check.warehouseId) {
         const wid = check.warehouseId;
         const path = pathname || "";

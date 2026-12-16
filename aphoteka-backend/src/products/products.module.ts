@@ -1,3 +1,8 @@
+import { HybridController } from '../hybrid/hybrid.controller';
+import {
+  FilterField,
+  FilterFieldSchema,
+} from '../filter-fields/schemas/filter-field.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ProductsService } from './products.service';
@@ -24,6 +29,7 @@ import {
   imports: [
     BalanceModule,
     MongooseModule.forFeature([
+      { name: FilterField.name, schema: FilterFieldSchema },
       { name: Product.name, schema: ProductSchema },
       { name: ProductGroup.name, schema: ProductGroupSchema },
       { name: ProductVariant.name, schema: ProductVariantSchema },
@@ -31,7 +37,7 @@ import {
       { name: Category.name, schema: CategorySchema },
     ]),
   ],
-  controllers: [ProductsController],
+  controllers: [ProductsController, HybridController],
   providers: [
     ProductsService,
     BalanceProductsSyncService,

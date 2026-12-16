@@ -323,7 +323,7 @@ export default function ProductFormModal({
           ? parseFloat(formData.reorderLevel)
           : undefined,
         filterValues:
-          Object.keys(filterValues).length > 0 ? filterValues : undefined,
+          product || Object.keys(filterValues).length > 0 ? filterValues : undefined,
       };
 
       if (product) {

@@ -40,9 +40,16 @@ export async function verifyPanelBackendSession(
 
     const data = (await res.json()) as {
       role?: string;
+      permissions?: string[];
       warehouseId?: unknown;
     };
     const role = data.role as UserRole | undefined;
+    if (
+      role === UserRole.OPERATIONS &&
+      Array.isArray(data.permissions) &&
+      data.permissions.includes("edit_products")
+    )
+      return { status: "ok", role };
     if (role !== UserRole.ADMIN && role !== UserRole.WAREHOUSE_STAFF) {
       return { status: "unauthorized" };
     }

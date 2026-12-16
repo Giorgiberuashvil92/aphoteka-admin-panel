@@ -774,6 +774,10 @@ export function mapBalanceItemToProduct(
       undefined,
     strength: getStr(item, 'Strength', 'strength') || undefined,
     dosageForm: getStr(item, 'DosageForm', 'dosageForm') || undefined,
+    // P09, P12, P16. Do not infer Rx or kilograms from unrelated fields.
+    activeIngredients: getStr(item, 'ActiveIngredients') || undefined,
+    balanceRx: typeof item.PrescriptionRequired==='boolean'?item.PrescriptionRequired:undefined,
+    packageWeightKg: typeof item.PackageWeightKg==='number' && item.PackageWeightKg>=0 ? item.PackageWeightKg:undefined,
     packSize: getStr(item, 'PackSize', 'packSize') || undefined,
     manufacturer: getStr(item, 'Manufacturer', 'manufacturer') || undefined,
     countryOfOrigin:

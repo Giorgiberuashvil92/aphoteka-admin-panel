@@ -99,12 +99,12 @@ function balanceGroupDepth(
   let parentUid = balanceGroupParentUid(row);
   const seen = new Set<string>();
   let depth = 0;
-  while (parentUid && parentUid !== NULL_BALANCE_UID && depth < 50) {
+  while (parentUid && parentUid !== NULL_BALANCE_UID) {
     const key = parentUid.toLowerCase();
-    if (seen.has(key)) break;
+    if (seen.has(key)) throw new Error('Balance group cycle');
     seen.add(key);
     const parent = groupByUid.get(key);
-    if (!parent) break;
+    if (!parent) throw new Error('Missing Balance parent');
     depth++;
     parentUid = balanceGroupParentUid(parent);
   }
@@ -124,6 +124,8 @@ async function syncBalanceCategories(
     if (uid) groupByUid.set(uid.toLowerCase(), row);
   }
 
+  if(groupByUid.size!==groups.length)throw new Error('Invalid or duplicate Balance group uid');
+  for (const group of groups) balanceGroupDepth(group,groupByUid);
   const sortedGroups = [...groups].sort(
     (a, b) => balanceGroupDepth(a, groupByUid) - balanceGroupDepth(b, groupByUid)
   );
@@ -139,16 +141,10 @@ async function syncBalanceCategories(
   }
   const existing = (await existingRes.json()) as AdminCategoryForSync[];
   const byBalanceUid = new Map<string, AdminCategoryForSync>();
-  const byParentAndName = new Map<string, AdminCategoryForSync>();
-
-  const nameKey = (parentId: string | null | undefined, name: string) =>
-    `${parentId ?? 'root'}::${name.trim().toLowerCase()}`;
-
   for (const category of Array.isArray(existing) ? existing : []) {
     if (category.balanceUid) {
       byBalanceUid.set(category.balanceUid.trim().toLowerCase(), category);
     }
-    byParentAndName.set(nameKey(category.parentId, category.name), category);
   }
 
   let created = 0;
@@ -168,19 +164,18 @@ async function syncBalanceCategories(
     const name = balanceGroupName(row);
     const payload = {
       name,
-      parentId,
+      parentId:parentId??null,
       balanceUid,
       balanceParentUid:
         parentBalanceUid && parentBalanceUid !== NULL_BALANCE_UID
           ? parentBalanceUid
-          : undefined,
+          : null,
       active: true,
       sortOrder: Number(row.Code ?? row.SortOrder ?? 0) || 0,
     };
 
     const existingCategory =
-      byBalanceUid.get(balanceUid.toLowerCase()) ??
-      byParentAndName.get(nameKey(parentId, name));
+      byBalanceUid.get(balanceUid.toLowerCase());
 
     try {
       if (existingCategory) {
@@ -192,7 +187,6 @@ async function syncBalanceCategories(
         if (!res.ok) throw new Error(await res.text());
         const updatedCategory = (await res.json()) as AdminCategoryForSync;
         byBalanceUid.set(balanceUid.toLowerCase(), updatedCategory);
-        byParentAndName.set(nameKey(updatedCategory.parentId, updatedCategory.name), updatedCategory);
         updated++;
       } else {
         const res = await fetch(`${API_BASE}/categories`, {
@@ -203,7 +197,6 @@ async function syncBalanceCategories(
         if (!res.ok) throw new Error(await res.text());
         const createdCategory = (await res.json()) as AdminCategoryForSync;
         byBalanceUid.set(balanceUid.toLowerCase(), createdCategory);
-        byParentAndName.set(nameKey(createdCategory.parentId, createdCategory.name), createdCategory);
         created++;
       }
     } catch (e) {
@@ -520,6 +513,12 @@ export async function POST(request: NextRequest) {
           if ((payload as Record<string, unknown>)[field] === undefined) {
             (payload as Record<string, unknown>)[field] = null;
           }
+        }
+      }
+      if (id) {
+        for (const key of ['balanceRx','packageWeightKg','productNameBrand','countryOfOrigin','strength','dosageForm','balanceCategoryUid']) {
+          const patch = payload as Record<string,unknown>;
+          if (patch[key]===undefined) patch[key]=null;
         }
       }
       const body = JSON.stringify(payload);

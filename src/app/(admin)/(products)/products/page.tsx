@@ -102,7 +102,7 @@ import {
   type BalanceDiscountMaps,
   type BalanceDiscountForItem,
 } from "@/lib/api/balanceSync";
-import { balanceUidForSku } from "@/lib/api/balancePricing";
+import { balanceUidForSku } from "@/lib/api/balanceSku";
 import { BALANCE_PUBLICATION_TARGET } from "@/lib/balancePublicationTarget";
 
 /**
