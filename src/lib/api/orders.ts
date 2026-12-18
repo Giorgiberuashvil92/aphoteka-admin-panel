@@ -516,6 +516,23 @@ export function normalizeOrderFromApi(raw: ApiOrder): Order {
 }
 
 export const ordersApi = {
+  // Use the Orders page's status mappings without manufacturing a date for undated rows.
+  getDashboardOrders: async () => {
+    const rows = await api.get<ApiOrder[]>('/orders/admin/all');
+    if (!Array.isArray(rows)) throw new Error('Invalid orders response');
+    return rows.flatMap((row) => {
+      const createdAt = parseDate(row.createdAt);
+      if (!createdAt || !Number.isFinite(createdAt.getTime())) return [];
+      return [{
+        createdAt,
+        status: mapBackendOrderStatusToUi(row.status),
+        paymentStatus: derivePaymentStatus(row),
+        totalAmount: Number(row.totalAmount),
+        deliveryFee: Number(row.deliveryPrice ?? 0) + Number(row.deliveryServiceFee ?? 0),
+      }];
+    });
+  },
+
   getAll: async (params?: {
     page?: number;
     limit?: number;
